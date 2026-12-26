@@ -1,12 +1,14 @@
+const { describe, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Python injection content edit policy", () => {
   const check = (before, oldText, newText, after) =>
-    require("../lib/python-content-edit-policy")({ before, oldText, newText, after });
+    require("../../lib/python-content-edit-policy")({ before, oldText, newText, after });
 
   it("accepts ordinary words in statements and strings after existing content", () => {
-    expect(check("    section = r'Concret", "", "ing", " phase',")).toBe(true);
-    expect(check("    section = r'phase',", "", "a", "")).toBe(true);
-    expect(check("    call(arg", "ument", "s", ")")).toBe(true);
-    expect(check("    section = r'Concret", "ing", "", " phase',")).toBe(true);
+    assert.equal(check("    section = r'Concret", "", "ing", " phase',"), true);
+    assert.equal(check("    section = r'phase',", "", "a", ""), true);
+    assert.equal(check("    call(arg", "ument", "s", ")"), true);
+    assert.equal(check("    section = r'Concret", "ing", "", " phase',"), true);
   });
 
   it("rejects structural edits, uncertain statement starts and changed string-prefix flags", () => {
@@ -22,6 +24,6 @@ describe("Python injection content edit policy", () => {
       ["    value = '\\", "", "r", "'"],
       ["    value = x #", "", "a", ""],
     ])
-      expect(check(before, oldText, newText, after)).toBe(false);
+      assert.equal(check(before, oldText, newText, after), false);
   });
 });
