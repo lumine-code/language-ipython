@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const source =
   "doc.i(r'granice obciążonego odcinka wykresu parcia ponad stykiem, w eksploatacji', [rf'z_1_T={z_1_Q:,3:m}', rf'z_2_T={z_2_Q:,3:m}'])";
 
@@ -5,7 +7,6 @@ describe("IPython newline indentation", () => {
   let editor;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
     await lumine.packages.activatePackage("language-python");
     await lumine.packages.activatePackage("language-ipython");
     editor = await lumine.workspace.open();
@@ -30,17 +31,20 @@ describe("IPython newline indentation", () => {
       });
       try {
         editor.insertText("\n");
-        expect(editor.getCursorBufferPosition().toArray()).toEqual([row, indent]);
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [row, indent]);
         await new Promise(requestAnimationFrame);
         await editor.whenGrammarSettled();
         await new Promise(requestAnimationFrame);
-        expect(editor.getText()).toBe(text + "\n" + " ".repeat(indent));
-        expect(editor.getCursorBufferPosition().toArray()).toEqual([row, indent]);
-        expect(positions.every((column) => column === indent)).toBe(true);
+        assert.equal(editor.getText(), text + "\n" + " ".repeat(indent));
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [row, indent]);
+        assert.equal(
+          positions.every((column) => column === indent),
+          true,
+        );
         editor.undo();
         await editor.whenGrammarSettled();
-        expect(editor.getText()).toBe(text);
-        expect(editor.getCursorBufferPosition().toArray()).toEqual([
+        assert.equal(editor.getText(), text);
+        assert.deepEqual(editor.getCursorBufferPosition().toArray(), [
           row - 1,
           (row === 1 ? text : text.slice(text.lastIndexOf("\n") + 1)).length,
         ]);

@@ -7,7 +7,7 @@ const runtimeModules = ["lumine"];
 
 module.exports = [
   {
-    ignores: ["spec/fixtures/**", ".test-home/**", "demo/**"],
+    ignores: ["test/fixtures/**", ".test-home/**", "demo/**"],
   },
   js.configs.recommended,
   n.configs["flat/recommended-script"],
@@ -39,10 +39,9 @@ module.exports = [
     },
   },
   {
-    files: ["spec/**", "**/*-spec.js"],
+    files: ["test/**"],
     languageOptions: {
       globals: {
-        ...globals.jasmine,
         runGrammarTests: "readonly",
       },
     },

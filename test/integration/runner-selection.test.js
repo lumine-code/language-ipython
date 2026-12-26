@@ -1,3 +1,5 @@
+const { describe, beforeEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("ipython interpreter selection", () => {
   beforeEach(async () => {
     await lumine.packages.activatePackage("language-ipython");
@@ -10,9 +12,11 @@ describe("ipython interpreter selection", () => {
         "#!/usr/bin/env.exe -S " + runner + " --version",
         "#!C:\\bin\\" + runner,
       ]) {
-        expect(lumine.grammars.selectGrammar("extensionless", source).scopeName)
-          .withContext(source)
-          .toBe("source.python.ipy");
+        assert.equal(
+          lumine.grammars.selectGrammar("extensionless", source).scopeName,
+          "source.python.ipy",
+          source,
+        );
       }
     }
   });
@@ -25,17 +29,20 @@ describe("ipython interpreter selection", () => {
       "#!/usr/bin/env printf " + runner,
       "#!/usr/bin/other /tmp/" + runner,
     ]) {
-      expect(lumine.grammars.selectGrammar("extensionless", source).scopeName)
-        .withContext(source)
-        .not.toBe("source.python.ipy");
+      assert.notEqual(
+        lumine.grammars.selectGrammar("extensionless", source).scopeName,
+        "source.python.ipy",
+        source,
+      );
     }
   });
   it("honors an explicit user file association", () => {
     try {
       lumine.config.set("core.customFileTypes", { "source.python.ipy": ["custom-recheck"] });
-      expect(
+      assert.equal(
         lumine.grammars.selectGrammar("script.custom-recheck", "#!/usr/bin/other").scopeName,
-      ).toBe("source.python.ipy");
+        "source.python.ipy",
+      );
     } finally {
       lumine.config.unset("core.customFileTypes");
     }

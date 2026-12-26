@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
 
 describe("IPython magic command highlights", () => {
@@ -11,8 +13,8 @@ describe("IPython magic command highlights", () => {
   const pythonScopes = (scopes) => scopes.filter((scope) => scope.endsWith(".python"));
 
   beforeEach(async () => {
-    await lumine.packages.activatePackage(path.resolve(__dirname, "..", "..", "language-python"));
-    await lumine.packages.activatePackage(path.resolve(__dirname, ".."));
+    await lumine.packages.activatePackage(path.resolve(__dirname, "../../..", "language-python"));
+    await lumine.packages.activatePackage(path.resolve(__dirname, "../.."));
   });
 
   afterEach(() => {
@@ -32,7 +34,7 @@ describe("IPython magic command highlights", () => {
     const line = editor.lineTextForBufferRow(row);
     let column = -1;
     for (let index = 0; index <= occurrence; index++) column = line.indexOf(text, column + 1);
-    expect(column).not.toBe(-1);
+    assert.notEqual(column, -1);
     return column;
   }
 
@@ -50,27 +52,27 @@ describe("IPython magic command highlights", () => {
     let referenceHasTokenScopes = false;
     for (const token of tokens) {
       const column = source.indexOf(token);
-      expect(column).not.toBe(-1);
+      assert.notEqual(column, -1);
       const scopes = scopesAt(row, payloadStart + column);
       const reference = nativeEditor.scopeDescriptorForBufferPosition([0, column]).getScopesArray();
       referenceHasTokenScopes ||= pythonScopes(reference).some(
         (scope) => scope !== "source.python",
       );
-      expect(scopes).toContain("source.python");
-      expect(pythonScopes(scopes)).toEqual(pythonScopes(reference));
-      expect(scopes).not.toContain("support.function.magic.ipython");
-      expect(scopes).not.toContain("string.unquoted.arguments.ipython");
+      assert.ok(scopes.includes("source.python"));
+      assert.deepEqual(pythonScopes(scopes), pythonScopes(reference));
+      assert.ok(!scopes.includes("support.function.magic.ipython"));
+      assert.ok(!scopes.includes("string.unquoted.arguments.ipython"));
     }
-    expect(referenceHasTokenScopes).toBe(true);
+    assert.equal(referenceHasTokenScopes, true);
   }
 
   it("uses native Python highlights for the expression following timeit", async () => {
     const source = "prs.nodes_dissup(151, name='sample') if enabled else obj.VALUE + len(items)";
     await setUp(`%timeit ${source}\n`);
 
-    expect(root().hasError).toBe(false);
-    expect(scopesFor(0, "timeit")).toContain("support.function.magic.ipython");
-    expect(scopesAt(0, 0)).toContain("punctuation.definition.magic.ipython");
+    assert.equal(root().hasError, false);
+    assert.ok(scopesFor(0, "timeit").includes("support.function.magic.ipython"));
+    assert.ok(scopesAt(0, 0).includes("punctuation.definition.magic.ipython"));
     await expectNativePython(0, source, [
       "prs",
       ".",
@@ -91,22 +93,23 @@ describe("IPython magic command highlights", () => {
 
   it("highlights documentation queries as help without creating magic body injections", async () => {
     await setUp("%%timeit?\nnp.*?\nitems[0]??\n# %% Next\nvalue = 1\n");
-    expect(root().hasError).toBe(false);
-    expect(
+    assert.equal(root().hasError, false);
+    assert.deepEqual(
       root()
         .descendantsOfType("help_statement")
         .map((node) => node.text),
-    ).toEqual(["%%timeit?", "np.*?", "items[0]??"]);
-    expect(root().descendantsOfType("cell_magic").length).toBe(0);
+      ["%%timeit?", "np.*?", "items[0]??"],
+    );
+    assert.ok(root().descendantsOfType("cell_magic").length === 0);
     for (const [row, text] of [
       [0, "timeit"],
       [1, "np.*"],
       [2, "items"],
     ]) {
-      expect(scopesFor(row, text)).toContain("keyword.operator.help.ipython");
-      expect(scopesFor(row, text)).not.toContain("support.function.magic.ipython");
+      assert.ok(scopesFor(row, text).includes("keyword.operator.help.ipython"));
+      assert.ok(!scopesFor(row, text).includes("support.function.magic.ipython"));
     }
-    expect(scopesFor(4, "1")).toContain("constant.numeric.integer.python");
+    assert.ok(scopesFor(4, "1").includes("constant.numeric.integer.python"));
   });
 
   it("keeps shell continuations opaque and injects executable code after continued timeit options", async () => {
@@ -114,22 +117,25 @@ describe("IPython magic command highlights", () => {
     await setUp(
       "!echo one " + join + "  two\r\n%timeit -n " + join + "  2 work(9)\r\nafter = 1\r\n",
     );
-    expect(root().hasError).toBe(false);
-    expect(root().descendantsOfType("shell_statement")[0].text).toBe("!echo one " + join + "  two");
-    expect(scopesFor(1, "two")).toContain("string.unquoted.shell.ipython");
-    expect(scopesFor(1, "two")).not.toContain("source.python");
+    assert.equal(root().hasError, false);
+    assert.equal(
+      root().descendantsOfType("shell_statement")[0].text,
+      "!echo one " + join + "  two",
+    );
+    assert.ok(scopesFor(1, "two").includes("string.unquoted.shell.ipython"));
+    assert.ok(!scopesFor(1, "two").includes("source.python"));
     await expectNativePython(3, "work(9)", ["work", "9"]);
-    expect(scopesFor(4, "1")).toContain("constant.numeric.integer.python");
+    assert.ok(scopesFor(4, "1").includes("constant.numeric.integer.python"));
   });
 
   it("preserves native Python scopes inside a continued timeit payload", async () => {
     await setUp("%timeit -n 2 work(\\\r\n    9)\r\nafter = 1\r\n");
-    expect(root().hasError).toBe(false);
+    assert.equal(root().hasError, false);
     const node = root().descendantsOfType("magic_statement")[0];
-    expect(node.childForFieldName("body").text).toBe("work(\\\r\n    9)");
-    expect(scopesFor(1, "9")).toContain("constant.numeric.integer.python");
-    expect(scopesFor(1, "9")).not.toContain("string.unquoted.arguments.ipython");
-    expect(scopesFor(2, "1")).toContain("constant.numeric.integer.python");
+    assert.equal(node.childForFieldName("body").text, "work(\\\r\n    9)");
+    assert.ok(scopesFor(1, "9").includes("constant.numeric.integer.python"));
+    assert.ok(!scopesFor(1, "9").includes("string.unquoted.arguments.ipython"));
+    assert.ok(scopesFor(2, "1").includes("constant.numeric.integer.python"));
   });
 
   it("distinguishes the Python tails of other built-in magics", async () => {
@@ -145,9 +151,9 @@ describe("IPython magic command highlights", () => {
       ].join("\n"),
     );
 
-    expect(root().hasError).toBe(false);
+    assert.equal(root().hasError, false);
     for (let row = 0; row < 3; row++) {
-      expect(scopesAt(row, 1)).toContain("support.function.magic.ipython");
+      assert.ok(scopesAt(row, 1).includes("support.function.magic.ipython"));
       await expectNativePython(row, expression, ["calculate", "9", "+", "2"]);
     }
     await expectNativePython(3, configuration, ["figure_format", "=", "'retina'"]);
@@ -160,15 +166,15 @@ describe("IPython magic command highlights", () => {
       options.map((argumentsText) => `%timeit ${argumentsText} ${expression}\n`).join(""),
     );
 
-    expect(root().hasError).toBe(false);
+    assert.equal(root().hasError, false);
     for (let row = 0; row < options.length; row++) {
       const start = columnFor(row, options[row]);
       for (let offset = 0; offset < options[row].length; offset++) {
         if (/\s/.test(options[row][offset])) continue;
         const scopes = scopesAt(row, start + offset);
-        expect(scopes).toContain("string.unquoted.arguments.ipython");
-        expect(scopes).not.toContain("source.python");
-        expect(scopes).not.toContain("support.function.magic.ipython");
+        assert.ok(scopes.includes("string.unquoted.arguments.ipython"));
+        assert.ok(!scopes.includes("source.python"));
+        assert.ok(!scopes.includes("support.function.magic.ipython"));
       }
       await expectNativePython(row, expression, ["spt", "9"]);
     }
@@ -179,12 +185,12 @@ describe("IPython magic command highlights", () => {
     const expression = "work(151)";
     await setUp(`%prun ${argumentsText} ${expression}\n`);
 
-    expect(root().hasError).toBe(false);
+    assert.equal(root().hasError, false);
     for (const token of ["-l", "10", "-s", "cumulative", "-D", "profile", "dump.prof"]) {
       const scopes = scopesFor(0, token);
-      expect(scopes).toContain("string.unquoted.arguments.ipython");
-      expect(scopes).not.toContain("source.python");
-      expect(scopes).not.toContain("support.function.magic.ipython");
+      assert.ok(scopes.includes("string.unquoted.arguments.ipython"));
+      assert.ok(!scopes.includes("source.python"));
+      assert.ok(!scopes.includes("support.function.magic.ipython"));
     }
     await expectNativePython(0, expression, ["work", "151"]);
   });
@@ -202,16 +208,16 @@ describe("IPython magic command highlights", () => {
       cases.map(([name, argumentsText]) => `%${name} ${argumentsText} ${expression}\n`).join(""),
     );
 
-    expect(root().hasError).toBe(false);
+    assert.equal(root().hasError, false);
     for (let row = 0; row < cases.length; row++) {
       const [, argumentsText] = cases[row];
       const start = columnFor(row, argumentsText);
       for (let offset = 0; offset < argumentsText.length; offset++) {
         if (/\s/.test(argumentsText[offset])) continue;
         const scopes = scopesAt(row, start + offset);
-        expect(scopes).toContain("string.unquoted.arguments.ipython");
-        expect(scopes).not.toContain("source.python");
-        expect(scopes).not.toContain("support.function.magic.ipython");
+        assert.ok(scopes.includes("string.unquoted.arguments.ipython"));
+        assert.ok(!scopes.includes("source.python"));
+        assert.ok(!scopes.includes("support.function.magic.ipython"));
       }
       await expectNativePython(row, expression, ["work", "151"]);
     }
@@ -228,17 +234,17 @@ describe("IPython magic command highlights", () => {
     ];
     await setUp(cases.map(([name, argumentsText]) => `%${name} ${argumentsText}\n`).join(""));
 
-    expect(root().hasError).toBe(false);
-    expect(root().descendantsOfType("python_magic_body")).toEqual([]);
+    assert.equal(root().hasError, false);
+    assert.deepEqual(root().descendantsOfType("python_magic_body"), []);
     for (let row = 0; row < cases.length; row++) {
       const [, argumentsText] = cases[row];
       const start = columnFor(row, argumentsText);
       for (let offset = 0; offset < argumentsText.length; offset++) {
         if (/\s/.test(argumentsText[offset])) continue;
         const scopes = scopesAt(row, start + offset);
-        expect(scopes).toContain("string.unquoted.arguments.ipython");
-        expect(scopes).not.toContain("source.python");
-        expect(scopes).not.toContain("support.function.magic.ipython");
+        assert.ok(scopes.includes("string.unquoted.arguments.ipython"));
+        assert.ok(!scopes.includes("source.python"));
+        assert.ok(!scopes.includes("support.function.magic.ipython"));
       }
     }
   });
@@ -252,7 +258,7 @@ describe("IPython magic command highlights", () => {
         .join("") + "%debug --value\n",
     );
 
-    expect(root().hasError).toBe(false);
+    assert.equal(root().hasError, false);
     for (let command = 0; command < commands.length; command++) {
       const startRow = command * expressions.length;
       await expectNativePython(startRow, expressions[0], ["-", "1"]);
@@ -261,8 +267,10 @@ describe("IPython magic command highlights", () => {
     }
     const doubleUnaryRow = commands.length * expressions.length;
     await expectNativePython(doubleUnaryRow, "--value", ["-", "value"]);
-    expect(scopesAt(doubleUnaryRow, columnFor(doubleUnaryRow, "--value") + 1)).toContain(
-      "keyword.operator.arithmetic.python",
+    assert.ok(
+      scopesAt(doubleUnaryRow, columnFor(doubleUnaryRow, "--value") + 1).includes(
+        "keyword.operator.arithmetic.python",
+      ),
     );
   });
 
@@ -276,17 +284,17 @@ describe("IPython magic command highlights", () => {
     ];
     await setUp(cases.map(([name, argumentsText]) => `%${name} ${argumentsText}\n`).join(""));
 
-    expect(root().hasError).toBe(false);
+    assert.equal(root().hasError, false);
     for (let row = 0; row < cases.length; row++) {
       const [name, argumentsText] = cases[row];
-      expect(scopesFor(row, name)).toContain("support.function.magic.ipython");
+      assert.ok(scopesFor(row, name).includes("support.function.magic.ipython"));
       const start = columnFor(row, argumentsText);
       for (let offset = 0; offset < argumentsText.length; offset++) {
         if (/\s/.test(argumentsText[offset])) continue;
         const scopes = scopesAt(row, start + offset);
-        expect(scopes).toContain("string.unquoted.arguments.ipython");
-        expect(scopes).not.toContain("source.python");
-        expect(scopes).not.toContain("support.function.magic.ipython");
+        assert.ok(scopes.includes("string.unquoted.arguments.ipython"));
+        assert.ok(!scopes.includes("source.python"));
+        assert.ok(!scopes.includes("support.function.magic.ipython"));
       }
     }
   });
@@ -294,42 +302,45 @@ describe("IPython magic command highlights", () => {
   it("handles commands without code and options-only invocations", async () => {
     await setUp("%timeit\n%timeit -n 10 -r 3\n%time\n%prun -q\n%debug\n%config\nafter = 2\n");
 
-    expect(root().hasError).toBe(false);
-    expect(root().descendantsOfType("python_magic_body")).toEqual([]);
+    assert.equal(root().hasError, false);
+    assert.deepEqual(root().descendantsOfType("python_magic_body"), []);
     for (let row = 0; row < 6; row++) {
-      expect(scopesAt(row, 1)).toContain("support.function.magic.ipython");
-      expect(scopesAt(row, 1)).not.toContain("source.python");
+      assert.ok(scopesAt(row, 1).includes("support.function.magic.ipython"));
+      assert.ok(!scopesAt(row, 1).includes("source.python"));
     }
-    expect(scopesFor(1, "10")).toContain("string.unquoted.arguments.ipython");
-    expect(scopesFor(3, "-q")).toContain("string.unquoted.arguments.ipython");
-    expect(scopesFor(6, "2")).toContain("constant.numeric.integer.python");
+    assert.ok(scopesFor(1, "10").includes("string.unquoted.arguments.ipython"));
+    assert.ok(scopesFor(3, "-q").includes("string.unquoted.arguments.ipython"));
+    assert.ok(scopesFor(6, "2").includes("constant.numeric.integer.python"));
   });
 
   it("highlights a magic assignment's payload without parsing its assignment prefix as Python", async () => {
     const expression = "prs.spt(9)";
     await setUp(`result = %timeit -o ${expression}\nafter = 2\n`);
 
-    expect(root().hasError).toBe(false);
-    expect(root().descendantsOfType("magic_expression").length).toBe(1);
-    expect(scopesFor(0, "result")).not.toContain("source.python");
-    expect(scopesFor(0, "timeit")).toContain("support.function.magic.ipython");
-    expect(scopesFor(0, "-o")).toContain("string.unquoted.arguments.ipython");
+    assert.equal(root().hasError, false);
+    assert.equal(root().descendantsOfType("magic_expression").length, 1);
+    assert.ok(!scopesFor(0, "result").includes("source.python"));
+    assert.ok(scopesFor(0, "timeit").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(0, "-o").includes("string.unquoted.arguments.ipython"));
     await expectNativePython(0, expression, ["spt", "9"]);
     const definitions = (await editor.getGrammarQueryCaptureGroups("tagsQuery"))
       .flatMap((group) => group.captures)
       .filter((capture) => capture.name === "definition.constant");
-    expect(definitions.map((capture) => capture.node.text)).toEqual(["after = 2"]);
+    assert.deepEqual(
+      definitions.map((capture) => capture.node.text),
+      ["after = 2"],
+    );
   });
 
   it("keeps Python payload positions correct under indentation and CRLF", async () => {
     const expression = "prs.spt_dissup(1, 151)";
     await setUp(`if enabled:\r\n    %timeit -n 10 ${expression}\r\nafter = 2\r\n`);
 
-    expect(root().hasError).toBe(false);
-    expect(scopesFor(1, "timeit")).toContain("support.function.magic.ipython");
-    expect(scopesFor(1, "-n")).toContain("string.unquoted.arguments.ipython");
+    assert.equal(root().hasError, false);
+    assert.ok(scopesFor(1, "timeit").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(1, "-n").includes("string.unquoted.arguments.ipython"));
     await expectNativePython(1, expression, ["spt_dissup", "1", ",", "151"]);
-    expect(scopesFor(2, "2")).toContain("constant.numeric.integer.python");
+    assert.ok(scopesFor(2, "2").includes("constant.numeric.integer.python"));
   });
 
   it("preserves comments, strings and modulo expressions containing magic-like text", async () => {
@@ -346,19 +357,19 @@ describe("IPython magic command highlights", () => {
       ].join("\n"),
     );
 
-    expect(root().hasError).toBe(false);
-    expect(root().descendantsOfType("magic_statement").length).toBe(1);
-    expect(scopesFor(0, "timeit")).toContain("comment.line.number-sign.python");
-    expect(scopesFor(1, "timeit")).toContain("string.quoted.double.single-line.python");
-    expect(scopesFor(3, "timeit")).toContain("string.quoted.triple.block.python");
-    expect(scopesFor(5, "%")).toContain("keyword.operator.arithmetic.python");
+    assert.equal(root().hasError, false);
+    assert.equal(root().descendantsOfType("magic_statement").length, 1);
+    assert.ok(scopesFor(0, "timeit").includes("comment.line.number-sign.python"));
+    assert.ok(scopesFor(1, "timeit").includes("string.quoted.double.single-line.python"));
+    assert.ok(scopesFor(3, "timeit").includes("string.quoted.triple.block.python"));
+    assert.ok(scopesFor(5, "%").includes("keyword.operator.arithmetic.python"));
     for (const row of [0, 1, 3, 5]) {
-      expect(scopesFor(row, row === 5 ? "%" : "timeit")).not.toContain(
-        "support.function.magic.ipython",
+      assert.ok(
+        !scopesFor(row, row === 5 ? "%" : "timeit").includes("support.function.magic.ipython"),
       );
     }
-    expect(scopesFor(6, "# measured")).toContain("comment.line.number-sign.python");
-    expect(scopesFor(6, "# measured")).not.toContain("support.function.magic.ipython");
+    assert.ok(scopesFor(6, "# measured").includes("comment.line.number-sign.python"));
+    assert.ok(!scopesFor(6, "# measured").includes("support.function.magic.ipython"));
   });
 
   it("highlights Python setup code in timeit, prun and debug cell headers", async () => {
@@ -377,15 +388,15 @@ describe("IPython magic command highlights", () => {
       ].join("\n"),
     );
 
-    expect(root().hasError).toBe(false);
-    expect(scopesFor(0, "timeit")).toContain("support.function.magic.ipython");
-    expect(scopesFor(0, "10")).toContain("string.unquoted.arguments.ipython");
+    assert.equal(root().hasError, false);
+    assert.ok(scopesFor(0, "timeit").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(0, "10").includes("string.unquoted.arguments.ipython"));
     await expectNativePython(0, setups[0], ["items", "=", "list", "range", "3"]);
     await expectNativePython(3, setups[1], ["work", "151"]);
     await expectNativePython(6, setups[2], ["work", "9"]);
-    expect(scopesFor(1, "sum")).toContain("support.function.builtin.python");
-    expect(scopesFor(4, "2")).toContain("constant.numeric.integer.python");
-    expect(scopesFor(7, "3")).toContain("constant.numeric.integer.python");
+    assert.ok(scopesFor(1, "sum").includes("support.function.builtin.python"));
+    assert.ok(scopesFor(4, "2").includes("constant.numeric.integer.python"));
+    assert.ok(scopesFor(7, "3").includes("constant.numeric.integer.python"));
   });
 
   it("preserves nested magic and shell escapes inside Python-running magics", async () => {
@@ -401,29 +412,29 @@ describe("IPython magic command highlights", () => {
       ].join("\n"),
     );
 
-    expect(root().hasError).toBe(false);
-    expect(scopesFor(0, "timeit")).toContain("support.function.magic.ipython");
-    expect(scopesFor(0, "time", 1)).toContain("support.function.magic.ipython");
+    assert.equal(root().hasError, false);
+    assert.ok(scopesFor(0, "timeit").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(0, "time", 1).includes("support.function.magic.ipython"));
     await expectNativePython(0, expression, ["sum", "range", "3"]);
-    expect(scopesFor(1, "time")).toContain("support.function.magic.ipython");
-    expect(scopesFor(1, "echo")).toContain("string.unquoted.shell.ipython");
-    expect(scopesFor(1, "echo")).not.toContain("support.function.magic.ipython");
-    expect(scopesFor(2, "time")).toContain("support.function.magic.ipython");
-    expect(scopesFor(2, "echo")).toContain("string.unquoted.shell.ipython");
-    expect(scopesFor(2, "echo")).not.toContain("support.function.magic.ipython");
-    expect(scopesFor(3, "timeit")).toContain("support.function.magic.ipython");
-    expect(scopesFor(3, "-o")).toContain("string.unquoted.arguments.ipython");
+    assert.ok(scopesFor(1, "time").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(1, "echo").includes("string.unquoted.shell.ipython"));
+    assert.ok(!scopesFor(1, "echo").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(2, "time").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(2, "echo").includes("string.unquoted.shell.ipython"));
+    assert.ok(!scopesFor(2, "echo").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(3, "timeit").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(3, "-o").includes("string.unquoted.arguments.ipython"));
     await expectNativePython(3, "func()", ["func", "("]);
-    expect(scopesFor(4, "np.mean")).toContain("keyword.operator.help.ipython");
-    expect(scopesFor(4, "?")).toContain("keyword.operator.help.ipython");
-    expect(scopesFor(4, "np.mean")).not.toContain("support.function.magic.ipython");
+    assert.ok(scopesFor(4, "np.mean").includes("keyword.operator.help.ipython"));
+    assert.ok(scopesFor(4, "?").includes("keyword.operator.help.ipython"));
+    assert.ok(!scopesFor(4, "np.mean").includes("support.function.magic.ipython"));
   });
 
   it("updates argument and Python scopes after editing a magic command", async () => {
     const expression = "prs.spt(9)";
     await setUp(`%custom_magic ${expression}\nafter = 2\n`);
-    expect(scopesFor(0, "spt")).toContain("string.unquoted.arguments.ipython");
-    expect(scopesFor(0, "spt")).not.toContain("source.python");
+    assert.ok(scopesFor(0, "spt").includes("string.unquoted.arguments.ipython"));
+    assert.ok(!scopesFor(0, "spt").includes("source.python"));
 
     editor.setTextInBufferRange(
       [
@@ -433,7 +444,7 @@ describe("IPython magic command highlights", () => {
       "timeit",
     );
     await editor.whenGrammarSettled();
-    expect(root().hasError).toBe(false);
+    assert.equal(root().hasError, false);
     await expectNativePython(0, expression, ["spt", "9"]);
 
     editor.setTextInBufferRange(
@@ -444,10 +455,10 @@ describe("IPython magic command highlights", () => {
       "cd",
     );
     await editor.whenGrammarSettled();
-    expect(root().hasError).toBe(false);
-    expect(scopesFor(0, "spt")).toContain("string.unquoted.arguments.ipython");
-    expect(scopesFor(0, "spt")).not.toContain("source.python");
-    expect(scopesFor(0, "spt")).not.toContain("support.function.magic.ipython");
-    expect(scopesFor(1, "2")).toContain("constant.numeric.integer.python");
+    assert.equal(root().hasError, false);
+    assert.ok(scopesFor(0, "spt").includes("string.unquoted.arguments.ipython"));
+    assert.ok(!scopesFor(0, "spt").includes("source.python"));
+    assert.ok(!scopesFor(0, "spt").includes("support.function.magic.ipython"));
+    assert.ok(scopesFor(1, "2").includes("constant.numeric.integer.python"));
   });
 });

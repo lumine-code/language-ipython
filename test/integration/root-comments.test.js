@@ -1,7 +1,8 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("IPython comments with generic source defaults", () => {
   let editor;
   beforeEach(async () => {
-    jasmine.useRealClock();
     if (lumine.packages.getLoadedPackage("language-python")) {
       await lumine.packages.deactivatePackage("language-python");
       await lumine.packages.unloadPackage("language-python");
@@ -17,14 +18,14 @@ describe("IPython comments with generic source defaults", () => {
     editor.setText("value");
     await editor.whenGrammarSettled();
     const delimiters = await editor.getCommentDelimitersForBufferPosition([0, 0]);
-    expect(delimiters.line).toBe("#");
-    expect(delimiters.block).toBeUndefined();
+    assert.equal(delimiters.line, "#");
+    assert.equal(delimiters.block, undefined);
     await editor.toggleLineCommentsForBufferRows(0, 0);
     await editor.whenGrammarSettled();
-    expect(editor.getText()).toBe("# value");
+    assert.equal(editor.getText(), "# value");
     await editor.toggleLineCommentsForBufferRows(0, 0);
     await editor.whenGrammarSettled();
-    expect(editor.getText()).toBe("value");
+    assert.equal(editor.getText(), "value");
   });
 
   it("retains Markdown comments inside a native Markdown cell", async () => {
@@ -32,7 +33,7 @@ describe("IPython comments with generic source defaults", () => {
     editor.setText("%%markdown\nA paragraph.\n");
     await editor.whenGrammarSettled();
     const delimiters = await editor.getCommentDelimitersForBufferPosition([1, 2]);
-    expect(delimiters.block).toEqual(["<!--", "-->"]);
-    expect(delimiters.line).toBeUndefined();
+    assert.deepEqual(delimiters.block, ["<!--", "-->"]);
+    assert.equal(delimiters.line, undefined);
   });
 });

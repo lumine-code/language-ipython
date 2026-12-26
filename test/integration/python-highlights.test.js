@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { Point } = require("lumine");
 const fs = require("fs");
 const path = require("path");
@@ -12,14 +14,15 @@ function expectRawCaptureBudget(captures, scopeLimit, stringCount) {
   const prefixes = captures.filter(({ name }) => name === "_IGNORE_.stringStart");
   // Native classification now inspects one tiny opening token per string.
   // Account for that exact cost while retaining the previous scope limits.
-  expect(prefixes.length).toBe(stringCount);
-  expect(new Set(prefixes.map(({ node }) => node.id)).size).toBe(stringCount);
-  expect(
+  assert.equal(prefixes.length, stringCount);
+  assert.equal(new Set(prefixes.map(({ node }) => node.id)).size, stringCount);
+  assert.equal(
     prefixes.every(
       ({ node }) => node.type === "string_start" && node.endIndex - node.startIndex === 1,
     ),
-  ).toBe(true);
-  expect(captures.length - prefixes.length).toBeLessThanOrEqual(scopeLimit);
+    true,
+  );
+  assert.ok(captures.length - prefixes.length <= scopeLimit);
 }
 
 function buildCtypesFixture() {
@@ -52,7 +55,7 @@ describe("IPython native Python highlights", () => {
   let languageMode;
 
   beforeEach(async () => {
-    await lumine.packages.activatePackage(path.resolve(__dirname, "..", "..", "language-python"));
+    await lumine.packages.activatePackage(path.resolve(__dirname, "../../..", "language-python"));
     const grammar = lumine.grammars.grammarForScopeName("source.python");
     highlightsPath = path.resolve(
       path.dirname(grammar.grammarFilePath),
@@ -75,7 +78,7 @@ describe("IPython native Python highlights", () => {
     const line = editor.lineTextForBufferRow(row);
     let column = -1;
     for (let i = 0; i <= occurrence; i++) column = line.indexOf(text, column + 1);
-    expect(column).not.toBe(-1);
+    assert.notEqual(column, -1);
     return column;
   }
 
@@ -104,13 +107,14 @@ describe("IPython native Python highlights", () => {
 
   it("keeps unbounded containers leaf-rooted", () => {
     const querySource = fs.readFileSync(highlightsPath, "utf8");
-    expect(querySource).not.toMatch(
+    assert.doesNotMatch(
+      querySource,
       /\((?:argument_list|dictionary|list|parameters|subscript|tuple|type_parameter)\s*\n\s*(?:"|\(pair)/,
     );
-    expect(querySource).toContain("(#is? test.childOfType argument_list)");
-    expect(querySource).toContain("(#is? test.childOfType dictionary)");
-    expect(querySource).not.toContain("(string_content (escape_sequence)");
-    expect(querySource).toContain("(#is? test.childOfType string_content)");
+    assert.ok(querySource.includes("(#is? test.childOfType argument_list)"));
+    assert.ok(querySource.includes("(#is? test.childOfType dictionary)"));
+    assert.ok(!querySource.includes("(string_content (escape_sequence)"));
+    assert.ok(querySource.includes("(#is? test.childOfType string_content)"));
   });
 
   it("scopes Python container punctuation including subscripts", async () => {
@@ -126,22 +130,22 @@ describe("IPython native Python highlights", () => {
 class Container[T]:
   pass`);
 
-    expect(scopesAt(0, ",")).toContain("punctuation.separator.parameters.comma.python");
-    expect(scopesAt(1, ",")).toContain("punctuation.separator.arguments.comma.python");
-    expect(scopesAt(2, ",")).toContain("punctuation.separator.tuple.comma.python");
-    expect(scopesAt(3, ":")).toContain("punctuation.separator.key-value.python");
-    expect(scopesAt(3, ",")).toContain("punctuation.separator.dictionary.comma.python");
-    expect(scopesAt(4, "[")).toContain("punctuation.definition.list.begin.bracket.square.python");
-    expect(scopesAt(5, "[")).toContain(
-      "punctuation.definition.subscript.begin.bracket.square.python",
+    assert.ok(scopesAt(0, ",").includes("punctuation.separator.parameters.comma.python"));
+    assert.ok(scopesAt(1, ",").includes("punctuation.separator.arguments.comma.python"));
+    assert.ok(scopesAt(2, ",").includes("punctuation.separator.tuple.comma.python"));
+    assert.ok(scopesAt(3, ":").includes("punctuation.separator.key-value.python"));
+    assert.ok(scopesAt(3, ",").includes("punctuation.separator.dictionary.comma.python"));
+    assert.ok(scopesAt(4, "[").includes("punctuation.definition.list.begin.bracket.square.python"));
+    assert.ok(
+      scopesAt(5, "[").includes("punctuation.definition.subscript.begin.bracket.square.python"),
     );
-    expect(scopesAt(5, "]")).toContain(
-      "punctuation.definition.subscript.end.bracket.square.python",
+    assert.ok(
+      scopesAt(5, "]").includes("punctuation.definition.subscript.end.bracket.square.python"),
     );
-    expect(scopesAt(6, ",")).toContain("punctuation.separator.destructuring.comma.python");
-    expect(scopesAt(7, ",", 0)).toContain("punctuation.separator.parameters.comma.python");
-    expect(scopesAt(7, ",", 1)).toContain("punctuation.separator.tuple.comma.python");
-    expect(scopesAt(9, "[")).toContain("punctuation.definition.list.begin.bracket.square.python");
+    assert.ok(scopesAt(6, ",").includes("punctuation.separator.destructuring.comma.python"));
+    assert.ok(scopesAt(7, ",", 0).includes("punctuation.separator.parameters.comma.python"));
+    assert.ok(scopesAt(7, ",", 1).includes("punctuation.separator.tuple.comma.python"));
+    assert.ok(scopesAt(9, "[").includes("punctuation.definition.list.begin.bracket.square.python"));
   });
 
   it("returns only local punctuation from multiline Python parents", async () => {
@@ -196,18 +200,20 @@ mapping = {
           capture.name.startsWith("punctuation.") &&
           (family ? capture.name.includes(family) : expectedNames.has(capture.name)),
       );
-      expect(
+      assert.equal(
         captures.every(
           (capture) =>
             capture.node.startPosition.row >= startRow && capture.node.startPosition.row < endRow,
         ),
-      ).toBe(true);
+        true,
+      );
       for (const [name, row] of expected) {
-        expect(
+        assert.equal(
           captures.some(
             (capture) => capture.name === name && capture.node.startPosition.row === row,
           ),
-        ).toBe(true);
+          true,
+        );
       }
     }
   });
@@ -227,24 +233,27 @@ wrapper(exec)
 def __len__(self):
   return 0`);
 
-    expect(scopesAt(0, '"', 0)).toContain("punctuation.definition.string.begin.python");
-    expect(scopesAt(0, '"', 1)).toContain("punctuation.definition.string.end.python");
-    expect(scopesAt(1, "r'")).toContain("storage.type.string.python");
-    expect(scopesAt(2, "{")).toContain("punctuation.section.embedded.begin.python");
-    expect(scopesAt(2, '"""', 1)).toContain("punctuation.definition.string.end.python");
-    expect(scopesAt(3, '"""')).toContain("punctuation.definition.string.begin.python");
-    expect(scopesAt(4, "__len__")).toContain("support.function.magic.python");
-    expect(scopesAt(5, "__len__")).toContain("support.function.magic.python");
-    expect(scopesAt(6, "__len__")).not.toContain("support.function.magic.python");
-    expect(scopesAt(7, "len")).toContain("support.function.builtin.python");
-    expect(scopesAt(8, "len")).not.toContain("support.function.builtin.python");
-    expect(scopesAt(11, "__len__")).toContain("entity.name.function.magic.python");
+    assert.ok(scopesAt(0, '"', 0).includes("punctuation.definition.string.begin.python"));
+    assert.ok(scopesAt(0, '"', 1).includes("punctuation.definition.string.end.python"));
+    assert.ok(scopesAt(1, "r'").includes("storage.type.string.python"));
+    assert.ok(scopesAt(2, "{").includes("punctuation.section.embedded.begin.python"));
+    assert.ok(scopesAt(2, '"""', 1).includes("punctuation.definition.string.end.python"));
+    assert.ok(scopesAt(3, '"""').includes("punctuation.definition.string.begin.python"));
+    assert.ok(scopesAt(4, "__len__").includes("support.function.magic.python"));
+    assert.ok(scopesAt(5, "__len__").includes("support.function.magic.python"));
+    assert.ok(!scopesAt(6, "__len__").includes("support.function.magic.python"));
+    assert.ok(scopesAt(7, "len").includes("support.function.builtin.python"));
+    assert.ok(!scopesAt(8, "len").includes("support.function.builtin.python"));
+    assert.ok(scopesAt(11, "__len__").includes("entity.name.function.magic.python"));
 
     const resolvedCaptures = (await rawCaptures()).filter(
       (capture) =>
         capture.name === "support.function.builtin.python" && capture.node.text === "exec",
     );
-    expect(resolvedCaptures.map((capture) => capture.node.startPosition.row)).toEqual([9]);
+    assert.deepEqual(
+      resolvedCaptures.map((capture) => capture.node.startPosition.row),
+      [9],
+    );
   });
 
   it("uses the installed native Python parser for format specifiers", async () => {
@@ -266,8 +275,8 @@ def __len__(self):
         .getBuffer()
         .getLanguageMode()
         .tree.rootNode.descendantsOfType("format_specifier")[0];
-      expect(formatSpecifier.text).toBe(reference.text);
-      expect(formatSpecifier.range).toEqual(reference.range);
+      assert.equal(formatSpecifier.text, reference.text);
+      assert.deepEqual(formatSpecifier.range, reference.range);
     } finally {
       native.destroy();
     }
@@ -275,8 +284,8 @@ def __len__(self):
 
   it("keeps raw capture counts bounded for a large CRLF ctypes fixture", async () => {
     const fixture = buildCtypesFixture();
-    expect(fixture.split("\r\n").length).toBe(CTYPES_FIXTURE_ROWS);
-    expect(fixture.match(/# generated ctypes field/g).length).toBe(CTYPES_FIXTURE_COMMENT_ROWS);
+    assert.equal(fixture.split("\r\n").length, CTYPES_FIXTURE_ROWS);
+    assert.equal(fixture.match(/# generated ctypes field/g).length, CTYPES_FIXTURE_COMMENT_ROWS);
     await setUp(fixture);
 
     const fullCaptures = await rawCaptures();
@@ -286,7 +295,7 @@ def __len__(self):
     // The renderer never asks for the full file. Leaf-rooted candidates make
     // that diagnostic count larger, but keep tile cost independent of a
     // collection that began thousands of rows before the viewport.
-    expect(fullCaptures.length).toBeGreaterThan(CTYPES_FIXTURE_ROWS);
+    assert.ok(fullCaptures.length > CTYPES_FIXTURE_ROWS);
     expectRawCaptureBudget(fullCaptures, 220000, CTYPES_FIXTURE_COMMENT_ROWS);
     expectRawCaptureBudget(viewportCaptures, 1650, 73);
     expectRawCaptureBudget(tileCaptures, 140, 6);
@@ -307,13 +316,14 @@ def __len__(self):
     lines.push('"""');
     await setUp(lines.join("\r\n"));
 
-    expect(scopesAt(3000, "\\n")).toContain("constant.character.escape.python");
+    assert.ok(scopesAt(3000, "\\n").includes("constant.character.escape.python"));
     const captures = (await rawCaptures(3000, 3006)).filter(
       ({ name }) => name === "constant.character.escape.python",
     );
-    expect(captures.length).toBe(6);
-    expect(
+    assert.equal(captures.length, 6);
+    assert.equal(
       captures.every(({ node }) => node.startPosition.row >= 3000 && node.startPosition.row < 3006),
-    ).toBe(true);
+      true,
+    );
   });
 });
