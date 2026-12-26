@@ -111,7 +111,7 @@ describe("IPython sample fixture", () => {
       editor.destroy();
       assert.equal(buffer.isDestroyed(), true);
       assert.equal(currentMode.destroyed, true);
-      assert.ok(currentMode.parsersByLanguage.size === 0);
+      assert.equal(currentMode.parsersByLanguage.size, 0);
       assert.equal(
         layers.every((layer) => layer.destroyed),
         true,

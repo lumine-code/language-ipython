@@ -100,7 +100,7 @@ describe("IPython magic command highlights", () => {
         .map((node) => node.text),
       ["%%timeit?", "np.*?", "items[0]??"],
     );
-    assert.ok(root().descendantsOfType("cell_magic").length === 0);
+    assert.equal(root().descendantsOfType("cell_magic").length, 0);
     for (const [row, text] of [
       [0, "timeit"],
       [1, "np.*"],

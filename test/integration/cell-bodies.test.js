@@ -112,8 +112,8 @@ describe("IPython cell bodies", () => {
           .map((node) => node.text),
         ["# %% Actual"],
       );
-      assert.ok(root().descendantsOfType("raw_cell").length === 0);
-      assert.ok(bodyLayers().length === 0);
+      assert.equal(root().descendantsOfType("raw_cell").length, 0);
+      assert.equal(bodyLayers().length, 0);
     };
     assertBoundaries();
     let previous = "t";
@@ -307,7 +307,7 @@ describe("IPython cell bodies", () => {
     assert.equal(root().hasError, false);
     assert.ok(scopesAt(1, 3).includes("text.plain"));
     assert.ok(scopesAt(4, 3).includes("text.plain"));
-    assert.ok(bodyLayers().length === 0);
+    assert.equal(bodyLayers().length, 0);
     assert.equal(root().namedChildren.at(-1).type, "code_cell");
   });
 
@@ -374,7 +374,7 @@ describe("IPython cell bodies", () => {
         assert.equal(bodyLayers().length, 1);
         assert.equal(bodyLayers()[0].tree.getIncludedRanges().length, 1);
         assert.ok(scopesAt(3, 0).includes("source.gfm"));
-      } else assert.ok(bodyLayers().length === 0);
+      } else assert.equal(bodyLayers().length, 0);
       const projection = await lumine.packages
         .getActivePackage("language-ipython")
         .mainModule.provideIPythonSource()
@@ -428,13 +428,13 @@ describe("IPython cell bodies", () => {
       definitions.map((capture) => capture.node.text),
       ["value = 1", "after = 2"],
     );
-    assert.ok(bodyLayers().length === 0);
+    assert.equal(bodyLayers().length, 0);
     assert.equal(pythonLayer().grammar.scopeName, "source.python");
   });
 
   it("rebuilds injections after changing a raw marker to Markdown", async () => {
     await setUp("# %% [raw]\n# Heading\n# %%\nafter = 1\n");
-    assert.ok(bodyLayers().length === 0);
+    assert.equal(bodyLayers().length, 0);
     editor.setTextInBufferRange(
       [
         [0, 6],
@@ -476,8 +476,9 @@ describe("IPython cell bodies", () => {
       "before = 1\n# %% Timed\n%%time\ndef work():\n    return before\n# %% Interpreter\n%%python3\nafter = work()\n# %% Final\nlast = after\n",
     );
     assert.equal(root().hasError, false);
-    assert.ok(
-      root().descendantsOfType(["assignment", "function_definition", "identifier"]).length === 0,
+    assert.equal(
+      root().descendantsOfType(["assignment", "function_definition", "identifier"]).length,
+      0,
     );
     const layers = mode
       .getAllInjectionLayers()

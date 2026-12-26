@@ -58,7 +58,7 @@ describe("IPython source projection service", () => {
       { gcOwned: true },
     );
     assert.equal(proof.walks, 1);
-    assert.ok(proof.deletes === 0);
+    assert.equal(proof.deletes, 0);
     service.stateFor(editor.getBuffer()).cached = null;
     const projection = await service.project(editor);
     assert.equal(projection.source, "%pwd\r\nvalue = 1\r\n");
@@ -208,7 +208,7 @@ describe("IPython source projection service", () => {
     assert.equal(projection.source, source);
     assert.equal(projection.text, source);
     assert.equal(projection.isIdentity, true);
-    assert.ok(projection.protectedRanges.length === 0);
+    assert.equal(projection.protectedRanges.length, 0);
     assert.equal(projection.isPythonPosition([2, 3]), true);
   });
 
@@ -563,7 +563,7 @@ describe("IPython source projection service", () => {
     ]);
     assert.equal(first, second);
     assert.equal(first.length, 2);
-    assert.ok(positions.mock.callCount() === 0);
+    assert.equal(positions.mock.callCount(), 0);
     const batch = await projection.getFormattingBatch();
     const [cachedFirst, cachedSecond] = await Promise.all([
       projection.getFormattingBatch(),
@@ -578,7 +578,7 @@ describe("IPython source projection service", () => {
         text: block.restore(block.text),
       })),
     );
-    assert.ok(positions.mock.callCount() === 0);
+    assert.equal(positions.mock.callCount(), 0);
     const selected = await projection.getFormattingBatch([
       [
         [3, 0],
@@ -754,7 +754,7 @@ describe("IPython source projection service", () => {
     const projection = await open("value = 1\n");
     await lumine.packages.deactivatePackage("language-ipython");
     assert.equal(projection.isCurrent(), false);
-    assert.ok(service.live.size === 0);
+    assert.equal(service.live.size, 0);
     assert.deepEqual(await projection.getFormattingBlocks(), []);
     await lumine.packages.activatePackage(packagePath("language-ipython"));
     const fresh = lumine.packages
@@ -779,7 +779,7 @@ describe("IPython source projection service", () => {
     projection.dispose();
     projection.dispose();
     assert.equal(projection.isCurrent(), false);
-    assert.ok(service.owned.size === 0);
+    assert.equal(service.owned.size, 0);
     assert.equal(lumine.textEditors.getEditors().length, count);
   });
 
@@ -788,12 +788,12 @@ describe("IPython source projection service", () => {
     const controller = new AbortController();
     controller.abort();
     await assert.rejects(service.projectText("value = 1\n", { signal: controller.signal }));
-    assert.ok(service.owned.size === 0);
+    assert.equal(service.owned.size, 0);
     const projection = await service.projectText("value = 1\n");
     assert.equal(service.owned.size, 1);
     await lumine.packages.deactivatePackage("language-ipython");
     assert.equal(projection.isCurrent(), false);
-    assert.ok(service.owned.size === 0);
+    assert.equal(service.owned.size, 0);
     assert.equal(lumine.textEditors.getEditors().length, count);
   });
 });

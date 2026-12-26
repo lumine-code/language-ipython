@@ -80,7 +80,7 @@ describe("language-ipython package", () => {
         await lumine.packages.deactivatePackage(name);
       }
       await mode.atGrammarSettlement();
-      assert.ok(annotations().length === 0);
+      assert.equal(annotations().length, 0);
       for (const name of ["language-hyperlink", "language-todo"]) {
         await lumine.packages.activatePackage(packagePath(name));
       }
