@@ -7,4 +7,4 @@
 *.wasm binary
 
 # Grammar fixtures assert exact scopes at exact columns; check out verbatim
-spec/fixtures/** -text
+test/fixtures/** -text
