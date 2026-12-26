@@ -99,10 +99,7 @@ describe("IPython source projection service", () => {
     await open("value = 1\n");
     editor.setText("value = 2\n");
     const availability = t.mock.fn(
-      (
-        (value) => () =>
-          value
-      )({
+      globalThis.mockResult.value({
         available: false,
         reason: "failure",
       }),
@@ -115,12 +112,7 @@ describe("IPython source projection service", () => {
     assert.equal(service.isApplicable(editor), true);
     assert.equal(await service.project(editor), null);
     assert.equal(read.mock.callCount(), 0);
-    availability.mock.mockImplementation(
-      (
-        (value) => () =>
-          value
-      )({ available: true }),
-    );
+    availability.mock.mockImplementation(globalThis.mockResult.value({ available: true }));
     const projection = await service.project(editor);
     assert.equal(projection.source, "value = 2\n");
     assert.equal(projection.isCurrent(), true);
