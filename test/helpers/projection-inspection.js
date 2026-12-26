@@ -1,10 +1,26 @@
 exports.collect = async (context, { gcOwned = false } = {}, { signal }) => {
   const root = context.getRootSyntaxNode();
   const cursors = new Set();
+  const source = context.buffer.getTextSnapshot();
   let walks = 0,
     steps = 0,
     deletes = 0,
+    longestSlice = 0,
     records = 0;
+  const buffer = {
+    ...context.buffer,
+    getTextSnapshot: () => ({
+      length: source.length,
+      charCodeAt: (offset) => source.charCodeAt(offset),
+      slice(start = 0, end = source.length) {
+        longestSlice = Math.max(longestSlice, end - start);
+        return source.slice(start, end);
+      },
+      toString() {
+        throw new Error("Syntax analysis must not materialize the full document");
+      },
+    }),
+  };
   const wrapNode = (node) =>
     node &&
     new Proxy(node, {
@@ -55,6 +71,8 @@ exports.collect = async (context, { gcOwned = false } = {}, { signal }) => {
     const result = await require("../../lib/source-projection-structure").collect(
       {
         ...context,
+        buffer,
+        getBuffer: () => buffer,
         getRootSyntaxNode: () => wrapNode(root),
         getLanguageLayers() {
           throw new Error("Projection must not inspect Python injections");
@@ -73,6 +91,7 @@ exports.collect = async (context, { gcOwned = false } = {}, { signal }) => {
       steps,
       deletes,
       records,
+      longestSlice,
       ...result,
       pythonLayers: context
         .getLanguageLayers()

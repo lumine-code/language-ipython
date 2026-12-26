@@ -541,6 +541,47 @@ describe("IPython source projection service", () => {
     }
   });
 
+  it("reads only bounded magic names even with long headers and an empty final body", async () => {
+    const title = "section ".repeat(1024);
+    const source = `# %% ${title}\r\n%%time ${title}\r\nvalue = 1\r\n# %%\r\n%%python3\r\n`;
+    const projection = await open(source);
+    const proof = await editor.analyzeSyntax(
+      require.resolve("../helpers/projection-inspection"),
+      "collect",
+      {},
+    );
+    assert.ok(proof.longestSlice > 0 && proof.longestSlice <= 16);
+    assert.equal(projection.source, source);
+    assert.ok(projection.text.includes("value = 1"));
+    assert.equal(projection.isPythonPosition([5, 0]), true);
+  });
+
+  it("preserves line endings and UTF-16 widths when an opaque edit crosses mask chunks", async () => {
+    const header = "# %% [raw]\r\n";
+    const first = "a".repeat(4095);
+    const second = "é".repeat(4094);
+    const tail = "\n# %%\r\nvalue = 2\r\n";
+    const original = await open(header + first + "\r\n" + second + "xy" + tail);
+    const masked = header + " ".repeat(4095) + "\r\n" + " ".repeat(4096) + tail;
+    assert.equal(original.text, masked);
+    assert.deepEqual(original.sourceToCodePointPosition([2, 4096]), new Point(2, 4096));
+    editor.getBuffer().setTextInRange(
+      [
+        [2, 4094],
+        [2, 4096],
+      ],
+      "😀",
+    );
+    const changed = await service.project(editor);
+    assert.equal(original.isCurrent(), false);
+    assert.equal(changed.text, masked);
+    assert.equal(changed.sourceToCodePointPosition([2, 4095]), null);
+    assert.deepEqual(changed.sourceToCodePointPosition([2, 4096]), new Point(2, 4095));
+    assert.deepEqual(changed.toCodePointPosition([2, 4096]), new Point(2, 4096));
+    assert.deepEqual(changed.toServerPosition([4, 5]), new Point(4, 5));
+    assert.deepEqual(changed.fromServerPosition([4, 5]), new Point(4, 5));
+  });
+
   it("builds formatting blocks lazily and shares concurrent formatter preparation", async (t) => {
     const projection = await open("# %%\nvalue = !x\n# %%\nother = 1\n");
     const positions = t.mock.method(editor.getBuffer(), "positionForCharacterIndex");
