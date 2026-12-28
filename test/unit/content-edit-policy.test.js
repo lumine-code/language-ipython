@@ -11,6 +11,27 @@ describe("Python injection content edit policy", () => {
     assert.equal(check("    section = r'Concret", "ing", "", " phase',"), true);
   });
 
+  it("allows a following word only after ordinary Python statements", () => {
+    const { canStartWordOnNewLine } = require("../../lib/python-content-edit-policy");
+    const accepts = (before, scopeName = "source.python") =>
+      canStartWordOnNewLine({ before, scopeName });
+    assert.ok(accepts("    label = 'Δ'"));
+    assert.ok(accepts("    Δ = 'value'"));
+    assert.ok(accepts("    if ready:"));
+    for (const before of [
+      "",
+      "    ",
+      "# %% next",
+      "x = %time work()",
+      "x = \\",
+      "help?",
+      "call();",
+      "!ls",
+    ])
+      assert.equal(accepts(before), false);
+    assert.equal(accepts("echo hello", "source.shell"), false);
+  });
+
   it("rejects structural edits, uncertain statement starts and changed string-prefix flags", () => {
     for (const [before, oldText, newText, after] of [
       ["    ", "", "word", ""],

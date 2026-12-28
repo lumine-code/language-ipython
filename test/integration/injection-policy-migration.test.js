@@ -17,6 +17,44 @@ describe("Stable injection content edits", () => {
     return fs.existsSync(sibling) ? sibling : name;
   };
   afterEach(() => editor?.destroy());
+  it("keeps the Python body and later cell ranges after a new line and identifier", async () => {
+    for (const name of ["language-ipython", "language-python"])
+      await lumine.packages.activatePackage(packagePath(name));
+    const policy = require("../../lib/python-content-edit-policy");
+    editor = await lumine.workspace.open();
+    const buffer = editor.getBuffer();
+    lumine.grammars.assignLanguageMode(buffer, "source.python.ipy");
+    const layers = () =>
+      editor.analyzeSyntax(require.resolve("../helpers/content-edit-inspection"), "layers");
+    for (const line of ["    label = 'Δ'", "    Δ = 'value'", "    if ready:", "    value = ("]) {
+      editor.setText(
+        ["# %% One", "def run():", line, "    return result", "", "# %% Two", "x = 1", ""].join(
+          "\r\n",
+        ),
+      );
+      await editor.whenGrammarSettled();
+      const initial = await layers();
+      const body = initial.find(({ scopeName }) => scopeName === "source.python");
+      assert.ok(body);
+      assert.ok(policy.canStartWordOnNewLine({ scopeName: body.scopeName, before: line }));
+      const ranges = body.ranges.map((range) => buffer.markRange(range, { invalidate: "never" }));
+      try {
+        buffer.insert([2, line.length], "\r\n    ");
+        for (const text of ["", "value_1"]) {
+          if (text) buffer.insert([3, 4], text);
+          await editor.whenGrammarSettled();
+          const current = (await layers()).find(({ scopeName }) => scopeName === "source.python");
+          assert.deepEqual(
+            current.ranges,
+            ranges.map((marker) => marker.getRange().serialize()),
+          );
+        }
+      } finally {
+        for (const marker of ranges) marker.destroy();
+      }
+    }
+  });
+
   for (const [index, [scope, source, ...dependencies]] of fixtures.entries())
     it(`preserves real parser ownership while editing ${scope} (fixture ${index + 1})`, async () => {
       for (const name of new Set(["language-ipython", ...dependencies]))
