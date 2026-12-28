@@ -72,6 +72,47 @@ describe("Stable injection content edits", () => {
     }
   });
 
+  it("rechecks cells when splitting and rejoining a quote or interpolation delimiter", async () => {
+    for (const name of ["language-ipython", "language-python", "language-shellscript"])
+      await lumine.packages.activatePackage(packagePath(name));
+    const policy = require("../../lib/python-content-edit-policy");
+    editor = await lumine.workspace.open();
+    const buffer = editor.getBuffer();
+    lumine.grammars.assignLanguageMode(buffer, "source.python.ipy");
+    async function shellCell() {
+      await editor.whenGrammarSettled();
+      const layers = await editor.analyzeSyntax(
+        require.resolve("../helpers/content-edit-inspection"),
+        "layers",
+      );
+      return layers.some(({ scopeName }) => scopeName === "source.shell");
+    }
+    for (const [before, after, text, initial] of [
+      ['    x = "', '""value', "()", false],
+      ["    x = ''", "'value", "word", false],
+      ['    x = """text"', '""', "=", true],
+      ['    x = f"{', '{value"', "[]", true],
+    ]) {
+      const source = [
+        "# %% One",
+        "def run():",
+        before + after,
+        "# %% Two",
+        "%%bash",
+        "echo ok",
+        "",
+      ].join("\r\n");
+      editor.setText(source);
+      assert.equal(await shellCell(), initial);
+      const range = buffer.insert([2, before.length], text);
+      assert.equal(await shellCell(), !initial);
+      buffer.delete(range);
+      assert.equal(await shellCell(), initial);
+      assert.equal(policy({ before, after, oldText: "", newText: text }), false);
+      assert.equal(policy({ before, after, oldText: text, newText: "" }), false);
+    }
+  });
+
   for (const [index, [scope, source, ...dependencies]] of fixtures.entries())
     it(`preserves real parser ownership while editing ${scope} (fixture ${index + 1})`, async () => {
       for (const name of new Set(["language-ipython", ...dependencies]))

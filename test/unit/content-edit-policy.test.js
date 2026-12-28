@@ -20,6 +20,36 @@ describe("Python injection content edit policy", () => {
     assert.equal(check("    count", "", " =", " %time work()"), false);
   });
 
+  it("rejects splitting or joining triple quotes and escaped interpolation braces", () => {
+    for (const quote of ["'", '"']) {
+      for (const length of [3, 4, 6]) {
+        for (let split = 1; split < length; split++) {
+          const before = "    value = " + quote.repeat(split);
+          const after = quote.repeat(length - split);
+          for (const text of ["()", "[]", "=", "word"])
+            assert.equal(check(before, "", text, after), false);
+          assert.equal(check(before, "word", "", after), false);
+        }
+      }
+      assert.equal(check("    value = " + quote, "", "word", quote), true);
+      assert.equal(check("    value = " + quote, "word", "", quote), true);
+    }
+    for (const brace of ["{", "}"]) {
+      const before = '    value = f"' + brace;
+      const after = brace + '"';
+      assert.equal(check(before, "", "[]", after), false);
+      assert.equal(check(before, "word", "", after), false);
+    }
+  });
+
+  it("checks short string flags without treating long identifiers as prefixes", () => {
+    for (const prefix of ["f", "R", "tr", "Fr"]) {
+      const before = "    name = " + "x".repeat(3900);
+      assert.equal(check(before, "", ".", prefix + "'text'"), false);
+      assert.equal(check(before, "", ".", "foo" + prefix + "'text'"), true);
+    }
+  });
+
   it("allows a following word only after ordinary Python statements", () => {
     const { canStartWordOnNewLine } = require("../../lib/python-content-edit-policy");
     const accepts = (before, scopeName = "source.python") =>
