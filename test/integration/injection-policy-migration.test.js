@@ -40,13 +40,30 @@ describe("Stable injection content edits", () => {
       const ranges = body.ranges.map((range) => buffer.markRange(range, { invalidate: "never" }));
       try {
         buffer.insert([2, line.length], "\r\n    ");
-        for (const text of ["", "value_1"]) {
-          if (text) buffer.insert([3, 4], text);
+        for (const text of [
+          "",
+          "value_1",
+          " = data",
+          ".",
+          "items",
+          "[]",
+          " + call",
+          "()",
+          " * 2 - 1",
+          " / 2, 1",
+        ]) {
+          if (text) {
+            const before = buffer.lineForRow(3);
+            if (text !== "value_1")
+              assert.equal(policy({ before, oldText: "", newText: text, after: "" }), true);
+            buffer.insert([3, before.length], text);
+          }
           await editor.whenGrammarSettled();
           const current = (await layers()).find(({ scopeName }) => scopeName === "source.python");
           assert.deepEqual(
             current.ranges,
             ranges.map((marker) => marker.getRange().serialize()),
+            JSON.stringify({ line, text }),
           );
         }
       } finally {

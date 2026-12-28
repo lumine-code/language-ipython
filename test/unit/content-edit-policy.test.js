@@ -11,6 +11,15 @@ describe("Python injection content edit policy", () => {
     assert.equal(check("    section = r'Concret", "ing", "", " phase',"), true);
   });
 
+  it("allows statement operators without changing magic or string boundaries", () => {
+    for (const token of ["=", ".", "+", "-", "*", "/", ",", "()", "[]", " = data.x"])
+      assert.equal(check("    count", "", token, ""), true, token);
+    for (const token of ["?", "!", "#", "%", ";", "\\", "'", '"', "{", "}", "(", ")", "[", "]"])
+      assert.equal(check("    count", "", token, ""), false, token);
+    assert.equal(check("    count = r", "", ".", "'text'"), false);
+    assert.equal(check("    count", "", " =", " %time work()"), false);
+  });
+
   it("allows a following word only after ordinary Python statements", () => {
     const { canStartWordOnNewLine } = require("../../lib/python-content-edit-policy");
     const accepts = (before, scopeName = "source.python") =>
