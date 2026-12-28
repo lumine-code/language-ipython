@@ -137,7 +137,7 @@ describe("Stable injection content edits", () => {
       );
       await editor.whenGrammarSettled();
       let oldText = "x";
-      for (const newText of ["f", "T", "value", "x"]) {
+      for (const newText of ["f", "T", "value", "długość", "σ", "e\u0301", "𐐀", "x"]) {
         assert.ok(policy({ before, after, oldText, newText }));
         buffer.setTextInRange(
           [

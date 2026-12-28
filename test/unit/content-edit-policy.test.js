@@ -11,6 +11,27 @@ describe("Python injection content edit policy", () => {
     assert.equal(check("    section = r'Concret", "ing", "", " phase',"), true);
   });
 
+  it("recognizes Unicode identifiers without changing string prefix flags", () => {
+    const policy = require("../../lib/python-content-edit-policy");
+    const append = (before, newText) =>
+      policy.canAppendToWordLine({ scopeName: "source.python", before, newText });
+    for (const word of ["długość", "Łódź", "σ", "Δx", "e\u0301", "𐐀", "样本_2"]) {
+      assert.equal(check("    count = ", "", word, " + value"), true, word);
+      assert.equal(check("    count = ", word, "n", ""), true, word);
+      assert.equal(append("    ", word), true, word);
+      assert.equal(append("    σ = model." + word, "["), true, word);
+      assert.equal(append("    " + word + "[0", "]"), true, word);
+    }
+    assert.equal(check("    value = f", "", "Ł", "'text'"), false);
+    assert.equal(check("    value = f", "Δ", "", "'text'"), false);
+    assert.equal(check("    value = ", "", "π", "f'{expr}'"), true);
+    for (const token of ["😀", "\ud800", "\udc00", "α#b", "σ%", "Δ;", "Δ?", "x\nβ"])
+      assert.equal(check("    value = ", "", token, ""), false, token);
+    for (const token of ["\u0301", "0", "🔥", "%time", "α/β", "λ("])
+      assert.equal(append("    ", token), false);
+    assert.equal(append("    x = 1Δ", "["), false);
+  });
+
   it("allows statement operators without changing magic or string boundaries", () => {
     for (const token of ["=", ".", "+", "-", "*", "/", ",", "()", "[]", " = data.x"])
       assert.equal(check("    count", "", token, ""), true, token);
