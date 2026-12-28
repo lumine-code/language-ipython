@@ -17,6 +17,73 @@ describe("Stable injection content edits", () => {
     return fs.existsSync(sibling) ? sibling : name;
   };
   afterEach(() => editor?.destroy());
+
+  for (const [ending, newline] of [
+    ["LF", "\n"],
+    ["CRLF", "\r\n"],
+  ])
+    it(
+      "preserves Python and Bash ranges while renaming assignment targets with " + ending,
+      async () => {
+        for (const name of ["language-ipython", "language-python", "language-shellscript"])
+          await lumine.packages.activatePackage(packagePath(name));
+        const policy = require("../../lib/python-cell-content-edit-policy");
+        const lines = [
+          "# %% First",
+          "def compute(x):",
+          "    scale = abs(x * 2)",
+          "    Δ = data.items[0]",
+          "    return x",
+          "",
+          "# %% Next",
+          "%%bash",
+          "echo hello",
+          "",
+        ];
+        editor = await lumine.workspace.open();
+        editor.setText(lines.join(newline));
+        lumine.grammars.assignLanguageMode(editor.getBuffer(), "source.python.ipy");
+        const ranges = async () => {
+          await editor.whenGrammarSettled();
+          const layers = await editor.analyzeSyntax(
+            require.resolve("../helpers/content-edit-inspection"),
+            "layers",
+          );
+          return ["source.python", "source.shell"].map(
+            (scope) => layers.find(({ scopeName }) => scopeName === scope).ranges,
+          );
+        };
+        const initial = await ranges();
+        assert.ok(initial[0].some(([[start], [end]]) => start < 2 && end > 3));
+        assert.ok(initial[1].some(([[start], [end]]) => start <= 8 && end >= 8));
+        const targets = [
+          [2, "scale"],
+          [3, "Δ"],
+        ];
+        editor.setSelectedBufferRanges(
+          targets.map(([row, name]) => [
+            [row, 4],
+            [row, 4 + name.length],
+          ]),
+        );
+        for (const [row, oldText] of targets) {
+          const after = lines[row].slice(4 + oldText.length);
+          assert.ok(policy({ before: "    ", oldText, newText: "w", after }));
+        }
+        await editor.insertText("w");
+        assert.deepEqual(await ranges(), initial);
+        editor.undo();
+        assert.deepEqual(await ranges(), initial);
+        assert.equal(editor.getText(), lines.join(newline));
+        editor.redo();
+        assert.deepEqual(await ranges(), initial);
+        for (const letter of "ielkość") await editor.insertText(letter);
+        assert.deepEqual(await ranges(), initial);
+        for (const [row, name] of targets) lines[row] = lines[row].replace(name, "wielkość");
+        assert.equal(editor.getText(), lines.join(newline));
+      },
+    );
+
   it("keeps the Python body and later cell ranges after a new line and identifier", async () => {
     for (const name of ["language-ipython", "language-python"])
       await lumine.packages.activatePackage(packagePath(name));

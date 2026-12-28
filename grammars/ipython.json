@@ -27,6 +27,7 @@
     "injectionsQuery": "ipython-injections.scm",
     "inputEditPolicy": "../lib/input-edit-policy.js",
     "contentEditPolicies": {
+      "python-cell": "../lib/python-cell-content-edit-policy.js",
       "python-words": "../lib/python-content-edit-policy.js"
     }
   }
