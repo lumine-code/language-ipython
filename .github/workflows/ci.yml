@@ -76,9 +76,9 @@ jobs:
         working-directory: lumine
         timeout-minutes: 20
         run: xvfb-run --auto-servernum node script/test-renderer.js ../language-ipython/test/integration
-      - name: Validate injection policies with worker syntax
+      - name: Run the integration tests with worker syntax
         working-directory: lumine
         timeout-minutes: 20
         env:
           LUMINE_SYNTAX_EXECUTION: worker
-        run: xvfb-run --auto-servernum node script/test-renderer.js ../language-ipython/test/integration/injection-policy-migration.test.js
+        run: xvfb-run --auto-servernum node script/test-renderer.js ../language-ipython/test/integration
