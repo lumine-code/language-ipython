@@ -35,4 +35,12 @@ describe("IPython input edit policy", () => {
     assert.equal(check("value", "", "", " ".repeat(4097)), false);
     assert.equal(check("value".repeat(1000)), false);
   });
+
+  it("does not split interpolation escapes in a multiline literal", () => {
+    for (const brace of ["{", "}"]) {
+      for (const text of [" ", "\t", "\n", "\r\n    "])
+        assert.equal(check("    text" + brace, brace, 'x = f"""', text), false);
+    }
+    assert.equal(check("    value = {", "key: item}"), true);
+  });
 });

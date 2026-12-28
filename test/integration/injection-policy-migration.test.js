@@ -72,6 +72,94 @@ describe("Stable injection content edits", () => {
     }
   });
 
+  it("keeps the leading Python word while an unfinished subscript hides a later shell cell", async () => {
+    for (const name of ["language-ipython", "language-python", "language-shellscript"])
+      await lumine.packages.activatePackage(packagePath(name));
+    const policy = require("../../lib/python-content-edit-policy");
+    editor = await lumine.workspace.open();
+    const buffer = editor.getBuffer();
+    lumine.grammars.assignLanguageMode(buffer, "source.python.ipy");
+    for (const newline of ["\n", "\r\n"]) {
+      editor.setText(
+        [
+          "# %% First",
+          "def run():",
+          "    value = data.items",
+          "    return value",
+          "",
+          "# %% Next",
+          "%%bash",
+          "echo hello",
+          "",
+        ].join(newline),
+      );
+      for (const text of ["", "[", "0", "]"]) {
+        const before = buffer.lineForRow(2);
+        if (text) {
+          if (text !== "0") {
+            assert.equal(policy({ before, oldText: "", newText: text, after: "" }), false);
+            assert.equal(
+              policy.canAppendToWordLine({ scopeName: "source.python", before, newText: text }),
+              true,
+            );
+          }
+          buffer.insert([2, before.length], text);
+        }
+        await editor.whenGrammarSettled();
+        const current = await editor.analyzeSyntax(
+          require.resolve("../helpers/content-edit-inspection"),
+          "layers",
+        );
+        const python = current.find(({ scopeName }) => scopeName === "source.python");
+        assert.ok(python.ranges.some(([[start], [end]]) => start < 2 && end > 2));
+        assert.equal(
+          current.some(({ scopeName }) => scopeName === "source.shell"),
+          !text || text === "]",
+        );
+      }
+    }
+  });
+
+  it("keeps a shell cell after editing a field next to a second Python literal", async () => {
+    for (const name of ["language-ipython", "language-python", "language-shellscript"])
+      await lumine.packages.activatePackage(packagePath(name));
+    const policy = require("../../lib/python-content-edit-policy");
+    editor = await lumine.workspace.open();
+    const buffer = editor.getBuffer();
+    lumine.grammars.assignLanguageMode(buffer, "source.python.ipy");
+    const before = '    value = f"{';
+    const after = '}""{"';
+    for (const newline of ["\n", "\r\n"]) {
+      editor.setText(
+        ["# %% One", "def run():", before + "x" + after, "# %% Next", "%%bash", "echo ok", ""].join(
+          newline,
+        ),
+      );
+      await editor.whenGrammarSettled();
+      let oldText = "x";
+      for (const newText of ["f", "T", "value", "x"]) {
+        assert.ok(policy({ before, after, oldText, newText }));
+        buffer.setTextInRange(
+          [
+            [2, before.length],
+            [2, before.length + oldText.length],
+          ],
+          newText,
+        );
+        await editor.whenGrammarSettled();
+        const layers = await editor.analyzeSyntax(
+          require.resolve("../helpers/content-edit-inspection"),
+          "layers",
+        );
+        assert.ok(
+          layers.some(({ scopeName }) => scopeName === "source.shell"),
+          newText,
+        );
+        oldText = newText;
+      }
+    }
+  });
+
   it("rechecks cells when splitting and rejoining a quote or interpolation delimiter", async () => {
     for (const name of ["language-ipython", "language-python", "language-shellscript"])
       await lumine.packages.activatePackage(packagePath(name));
@@ -86,6 +174,25 @@ describe("Stable injection content edits", () => {
         "layers",
       );
       return layers.some(({ scopeName }) => scopeName === "source.shell");
+    }
+    const acceptWhitespace = require("../../lib/input-edit-policy");
+    const previousLine = 'x = f"""';
+    const left = "    text{";
+    for (const newText of [" ", "\n", "\r\n"]) {
+      editor.setText(
+        ["# %% One", previousLine, left + "{", '"""', "# %% Next", "%%bash", "echo ok", ""].join(
+          "\n",
+        ),
+      );
+      assert.equal(await shellCell(), true);
+      assert.equal(
+        acceptWhitespace({ before: left, oldText: "", newText, after: "{", previousLine }),
+        false,
+      );
+      const gap = buffer.insert([2, left.length], newText);
+      assert.equal(await shellCell(), false);
+      buffer.delete(gap);
+      assert.equal(await shellCell(), true);
     }
     for (const [before, after, text, initial] of [
       ['    x = "', '""value', "()", false],

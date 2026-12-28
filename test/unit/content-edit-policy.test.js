@@ -20,6 +20,38 @@ describe("Python injection content edit policy", () => {
     assert.equal(check("    count", "", " =", " %time work()"), false);
   });
 
+  it("limits incomplete calls and subscripts to the leading Python word on one row", () => {
+    const policy = require("../../lib/python-content-edit-policy");
+    const append = (before, newText, scopeName = "source.python") =>
+      policy.canAppendToWordLine({ scopeName, before, newText });
+    for (const [before, text] of [
+      ["    result = a.items", "["],
+      ["    result = a.items[0", "]"],
+      ["    result = call", "("],
+      ["    result = call(a, b", ")"],
+    ]) {
+      assert.equal(append(before, text), true);
+      assert.equal(append(before, text, "source.shell"), false);
+      assert.equal(check(before, "", text, ""), false);
+    }
+    for (const before of [
+      "",
+      "  ",
+      "  %time f",
+      "  # comment",
+      "  x = 'value",
+      "  x = 1",
+      "  !cmd",
+      "  x = a; b",
+      "  x = f?",
+      "  x = f()",
+      "  x = f[0]",
+    ])
+      assert.equal(append(before, "["), false, before);
+    for (const text of ["]", ")", "{", "}", "%", "!", "#", "?", ";", "'", "\n", "()", "[0]"])
+      assert.equal(append("    value", text), false, text);
+  });
+
   it("rejects splitting or joining triple quotes and escaped interpolation braces", () => {
     for (const quote of ["'", '"']) {
       for (const length of [3, 4, 6]) {

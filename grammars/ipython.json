@@ -15,7 +15,7 @@
     "start": "# "
   },
   "treeSitter": {
-    "parserSource": "github:lumine-code/tree-sitter-ipython#e91db2279869ddbdd9acdd9813487e042cd3dba0",
+    "parserSource": "github:lumine-code/tree-sitter-ipython#13a9bc9d52bae32bcf7c5bf64074fad953cee2da",
     "wasmBuildTool": "tree-sitter-cli#v0.27.3",
     "grammar": "ipython.wasm",
     "parseBoundariesQuery": "ipython-parse-boundaries.scm",
