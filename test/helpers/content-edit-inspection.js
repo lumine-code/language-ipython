@@ -7,3 +7,14 @@ exports.layers = (context) =>
       scopeName,
       ranges: ranges.map((range) => range.serialize()),
     }));
+
+exports.sample = (context) => {
+  const root = context.getRootSyntaxNode();
+  return {
+    hasError: root.hasError,
+    magics: root.descendantsOfType("cell_magic").map((node) => {
+      const token = node.child(0);
+      return { type: token.type, isNamed: token.isNamed };
+    }),
+  };
+};

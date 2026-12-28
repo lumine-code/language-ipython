@@ -2,6 +2,8 @@ const { describe, beforeEach, it } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
+const inspectSample = (editor) =>
+  editor.analyzeSyntax(require.resolve("../helpers/content-edit-inspection"), "sample");
 const packagePath = (name) => {
   const sibling = path.resolve(__dirname, "../../..", name);
   return fs.existsSync(sibling) ? sibling : name;
@@ -20,17 +22,22 @@ describe("IPython sample fixture", () => {
 
   it("parses sample.ipy without error", async () => {
     const editor = await lumine.workspace.open(path.join(__dirname, "../fixtures", "sample.ipy"));
-    const languageMode = editor.getBuffer().getLanguageMode();
     try {
       await editor.whenGrammarSettled();
       assert.equal(editor.getGrammar().scopeName, "source.python.ipy");
-      assert.equal(languageMode.rootLanguageLayer.tree.rootNode.hasError, false);
+      assert.equal((await inspectSample(editor)).hasError, false);
     } finally {
       editor.destroy();
     }
   });
 
   it("renders the sample while its covering Python injection is still loading", async (t) => {
+    // This parser lifecycle test intercepts the language loader and inspects
+    // live parser instances during teardown. The other sample tests use the
+    // selected backend and read the syntax results from their owner.
+    const execution = lumine.grammars.syntaxExecution;
+    t.after(() => (lumine.grammars.syntaxExecution = execution));
+    lumine.grammars.syntaxExecution = "inline";
     globalThis.attachToDOM(lumine.workspace.getElement());
     for (const name of ["language-gfm", "language-shellscript"]) {
       await lumine.packages.activatePackage(packagePath(name));
@@ -141,16 +148,13 @@ describe("IPython sample fixture", () => {
       assert.ok(scopes(30, 10).includes("string.unquoted.arguments.ipython"));
       assert.ok(!scopes(30, 10).includes(support));
       assert.ok(scopes(1, 2).includes("comment.line.number-sign.cell-marker.ipython"));
-      const magics = editor
-        .getBuffer()
-        .getLanguageMode()
-        .rootLanguageLayer.tree.rootNode.descendantsOfType("cell_magic");
+      const { magics } = await inspectSample(editor);
       assert.deepEqual(
-        magics.map((node) => node.child(0).type),
+        magics.map((token) => token.type),
         ["%%", "%%"],
       );
       assert.deepEqual(
-        magics.map((node) => node.child(0).isNamed),
+        magics.map((token) => token.isNamed),
         [false, false],
       );
     } finally {

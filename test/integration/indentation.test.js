@@ -30,8 +30,10 @@ describe("IPython newline indentation", () => {
         if (newBufferPosition.row === row) positions.push(newBufferPosition.column);
       });
       try {
-        editor.insertText("\n");
+        const inserted = editor.insertText("\n");
+        if (inserted?.then) await inserted;
         assert.deepEqual(editor.getCursorBufferPosition().toArray(), [row, indent]);
+        assert.ok(positions.length > 0);
         await new Promise(requestAnimationFrame);
         await editor.whenGrammarSettled();
         await new Promise(requestAnimationFrame);

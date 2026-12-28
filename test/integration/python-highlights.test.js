@@ -1,9 +1,9 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { Point } = require("lumine");
 const fs = require("fs");
 const path = require("path");
 
+const inspection = require.resolve("../helpers/python-highlight-inspection");
 let highlightsPath;
 
 const CTYPES_FIXTURE_ROWS = 12462;
@@ -11,18 +11,12 @@ const CTYPES_FIXTURE_COMMENT_ROWS = 9163;
 const CTYPES_FIELDS_PER_CLASS = 96;
 
 function expectRawCaptureBudget(captures, scopeLimit, stringCount) {
-  const prefixes = captures.filter(({ name }) => name === "_IGNORE_.stringStart");
   // Native classification now inspects one tiny opening token per string.
   // Account for that exact cost while retaining the previous scope limits.
-  assert.equal(prefixes.length, stringCount);
-  assert.equal(new Set(prefixes.map(({ node }) => node.id)).size, stringCount);
-  assert.equal(
-    prefixes.every(
-      ({ node }) => node.type === "string_start" && node.endIndex - node.startIndex === 1,
-    ),
-    true,
-  );
-  assert.ok(captures.length - prefixes.length <= scopeLimit);
+  assert.equal(captures.prefixes, stringCount);
+  assert.equal(captures.distinctPrefixes, stringCount);
+  assert.equal(captures.singleToken, true);
+  assert.ok(captures.count - captures.prefixes <= scopeLimit);
 }
 
 function buildCtypesFixture() {
@@ -52,7 +46,6 @@ function buildCtypesFixture() {
 
 describe("IPython native Python highlights", () => {
   let editor;
-  let languageMode;
 
   beforeEach(async () => {
     await lumine.packages.activatePackage(path.resolve(__dirname, "../../..", "language-python"));
@@ -70,7 +63,6 @@ describe("IPython native Python highlights", () => {
     editor = await lumine.workspace.open();
     editor.setText(text);
     lumine.grammars.assignLanguageMode(editor.getBuffer(), "source.python.ipy");
-    languageMode = editor.getBuffer().languageMode;
     await editor.whenGrammarSettled();
   }
 
@@ -82,27 +74,22 @@ describe("IPython native Python highlights", () => {
     return column;
   }
 
-  function scopesAt(row, text, occurrence = 0) {
-    return editor
-      .scopeDescriptorForBufferPosition([row, columnFor(row, text, occurrence)])
-      .getScopesArray();
+  async function scopesAt(row, text, occurrence = 0) {
+    const descriptors = await editor.getScopeDescriptorsForBufferPositions([
+      [row, columnFor(row, text, occurrence)],
+    ]);
+    assert.equal(descriptors?.length, 1);
+    return descriptors[0].getScopesArray();
   }
 
-  async function rawCaptures(startRow, endRow) {
-    const options =
-      startRow == null
-        ? undefined
-        : {
-            startPosition: new Point(startRow, 0),
-            endPosition: new Point(endRow, 0),
-          };
-    const layer = languageMode
-      .getAllInjectionLayers()
-      .find(
-        (candidate) => candidate.depth === 1 && candidate.grammar.scopeName === "source.python",
-      );
-    const capturesQuery = await layer.grammar.getQuery("highlightsQuery");
-    return capturesQuery.captures(layer.tree.rootNode, options);
+  async function inspect(method, params, target = editor) {
+    const result = await target.analyzeSyntax(inspection, method, params);
+    assert.notEqual(result, null);
+    return result;
+  }
+
+  function captureBudget(startRow, endRow) {
+    return inspect("captureBudget", { startRow, endRow });
   }
 
   it("keeps unbounded containers leaf-rooted", () => {
@@ -130,22 +117,34 @@ describe("IPython native Python highlights", () => {
 class Container[T]:
   pass`);
 
-    assert.ok(scopesAt(0, ",").includes("punctuation.separator.parameters.comma.python"));
-    assert.ok(scopesAt(1, ",").includes("punctuation.separator.arguments.comma.python"));
-    assert.ok(scopesAt(2, ",").includes("punctuation.separator.tuple.comma.python"));
-    assert.ok(scopesAt(3, ":").includes("punctuation.separator.key-value.python"));
-    assert.ok(scopesAt(3, ",").includes("punctuation.separator.dictionary.comma.python"));
-    assert.ok(scopesAt(4, "[").includes("punctuation.definition.list.begin.bracket.square.python"));
+    assert.ok((await scopesAt(0, ",")).includes("punctuation.separator.parameters.comma.python"));
+    assert.ok((await scopesAt(1, ",")).includes("punctuation.separator.arguments.comma.python"));
+    assert.ok((await scopesAt(2, ",")).includes("punctuation.separator.tuple.comma.python"));
+    assert.ok((await scopesAt(3, ":")).includes("punctuation.separator.key-value.python"));
+    assert.ok((await scopesAt(3, ",")).includes("punctuation.separator.dictionary.comma.python"));
     assert.ok(
-      scopesAt(5, "[").includes("punctuation.definition.subscript.begin.bracket.square.python"),
+      (await scopesAt(4, "[")).includes("punctuation.definition.list.begin.bracket.square.python"),
     );
     assert.ok(
-      scopesAt(5, "]").includes("punctuation.definition.subscript.end.bracket.square.python"),
+      (await scopesAt(5, "[")).includes(
+        "punctuation.definition.subscript.begin.bracket.square.python",
+      ),
     );
-    assert.ok(scopesAt(6, ",").includes("punctuation.separator.destructuring.comma.python"));
-    assert.ok(scopesAt(7, ",", 0).includes("punctuation.separator.parameters.comma.python"));
-    assert.ok(scopesAt(7, ",", 1).includes("punctuation.separator.tuple.comma.python"));
-    assert.ok(scopesAt(9, "[").includes("punctuation.definition.list.begin.bracket.square.python"));
+    assert.ok(
+      (await scopesAt(5, "]")).includes(
+        "punctuation.definition.subscript.end.bracket.square.python",
+      ),
+    );
+    assert.ok(
+      (await scopesAt(6, ",")).includes("punctuation.separator.destructuring.comma.python"),
+    );
+    assert.ok(
+      (await scopesAt(7, ",", 0)).includes("punctuation.separator.parameters.comma.python"),
+    );
+    assert.ok((await scopesAt(7, ",", 1)).includes("punctuation.separator.tuple.comma.python"));
+    assert.ok(
+      (await scopesAt(9, "[")).includes("punctuation.definition.list.begin.bracket.square.python"),
+    );
   });
 
   it("returns only local punctuation from multiline Python parents", async () => {
@@ -195,23 +194,18 @@ mapping = {
 
     for (const { startRow, endRow, family, expected } of ranges) {
       const expectedNames = new Set(expected.map(([name]) => name));
-      const captures = (await rawCaptures(startRow, endRow)).filter(
+      const captures = (await inspect("captureRows", { startRow, endRow })).filter(
         (capture) =>
           capture.name.startsWith("punctuation.") &&
           (family ? capture.name.includes(family) : expectedNames.has(capture.name)),
       );
       assert.equal(
-        captures.every(
-          (capture) =>
-            capture.node.startPosition.row >= startRow && capture.node.startPosition.row < endRow,
-        ),
+        captures.every((capture) => capture.row >= startRow && capture.row < endRow),
         true,
       );
       for (const [name, row] of expected) {
         assert.equal(
-          captures.some(
-            (capture) => capture.name === name && capture.node.startPosition.row === row,
-          ),
+          captures.some((capture) => capture.name === name && capture.row === row),
           true,
         );
       }
@@ -233,25 +227,25 @@ wrapper(exec)
 def __len__(self):
   return 0`);
 
-    assert.ok(scopesAt(0, '"', 0).includes("punctuation.definition.string.begin.python"));
-    assert.ok(scopesAt(0, '"', 1).includes("punctuation.definition.string.end.python"));
-    assert.ok(scopesAt(1, "r'").includes("storage.type.string.python"));
-    assert.ok(scopesAt(2, "{").includes("punctuation.section.embedded.begin.python"));
-    assert.ok(scopesAt(2, '"""', 1).includes("punctuation.definition.string.end.python"));
-    assert.ok(scopesAt(3, '"""').includes("punctuation.definition.string.begin.python"));
-    assert.ok(scopesAt(4, "__len__").includes("support.function.magic.python"));
-    assert.ok(scopesAt(5, "__len__").includes("support.function.magic.python"));
-    assert.ok(!scopesAt(6, "__len__").includes("support.function.magic.python"));
-    assert.ok(scopesAt(7, "len").includes("support.function.builtin.python"));
-    assert.ok(!scopesAt(8, "len").includes("support.function.builtin.python"));
-    assert.ok(scopesAt(11, "__len__").includes("entity.name.function.magic.python"));
+    assert.ok((await scopesAt(0, '"', 0)).includes("punctuation.definition.string.begin.python"));
+    assert.ok((await scopesAt(0, '"', 1)).includes("punctuation.definition.string.end.python"));
+    assert.ok((await scopesAt(1, "r'")).includes("storage.type.string.python"));
+    assert.ok((await scopesAt(2, "{")).includes("punctuation.section.embedded.begin.python"));
+    assert.ok((await scopesAt(2, '"""', 1)).includes("punctuation.definition.string.end.python"));
+    assert.ok((await scopesAt(3, '"""')).includes("punctuation.definition.string.begin.python"));
+    assert.ok((await scopesAt(4, "__len__")).includes("support.function.magic.python"));
+    assert.ok((await scopesAt(5, "__len__")).includes("support.function.magic.python"));
+    assert.ok(!(await scopesAt(6, "__len__")).includes("support.function.magic.python"));
+    assert.ok((await scopesAt(7, "len")).includes("support.function.builtin.python"));
+    assert.ok(!(await scopesAt(8, "len")).includes("support.function.builtin.python"));
+    assert.ok((await scopesAt(11, "__len__")).includes("entity.name.function.magic.python"));
 
-    const resolvedCaptures = (await rawCaptures()).filter(
-      (capture) =>
-        capture.name === "support.function.builtin.python" && capture.node.text === "exec",
+    const builtin = "support.function.builtin.python";
+    const resolvedCaptures = (await inspect("captureRows", { textFor: builtin })).filter(
+      (capture) => capture.name === builtin && capture.text === "exec",
     );
     assert.deepEqual(
-      resolvedCaptures.map((capture) => capture.node.startPosition.row),
+      resolvedCaptures.map((capture) => capture.row),
       [9],
     );
   });
@@ -259,22 +253,13 @@ def __len__(self):
   it("uses the installed native Python parser for format specifiers", async () => {
     await setUp('value = f"""{item:>10\r\n}"""');
 
-    let formatSpecifier = editor.getSyntaxNodeAtBufferPosition([
-      0,
-      editor.lineTextForBufferRow(0).indexOf(":"),
-    ]);
-    while (formatSpecifier && formatSpecifier.type !== "format_specifier") {
-      formatSpecifier = formatSpecifier.parent;
-    }
+    const formatSpecifier = await inspect("formatSpecifier", { position: [0, columnFor(0, ":")] });
     const native = lumine.workspace.buildTextEditor();
     try {
       native.setText(editor.getText());
       lumine.grammars.assignLanguageMode(native.getBuffer(), "source.python");
       await native.whenGrammarSettled();
-      const reference = native
-        .getBuffer()
-        .getLanguageMode()
-        .tree.rootNode.descendantsOfType("format_specifier")[0];
+      const reference = await inspect("formatSpecifier", {}, native);
       assert.equal(formatSpecifier.text, reference.text);
       assert.deepEqual(formatSpecifier.range, reference.range);
     } finally {
@@ -288,14 +273,14 @@ def __len__(self):
     assert.equal(fixture.match(/# generated ctypes field/g).length, CTYPES_FIXTURE_COMMENT_ROWS);
     await setUp(fixture);
 
-    const fullCaptures = await rawCaptures();
-    const viewportCaptures = await rawCaptures(3, 76);
-    const tileCaptures = await rawCaptures(3, 9);
+    const fullCaptures = await captureBudget();
+    const viewportCaptures = await captureBudget(3, 76);
+    const tileCaptures = await captureBudget(3, 9);
 
     // The renderer never asks for the full file. Leaf-rooted candidates make
     // that diagnostic count larger, but keep tile cost independent of a
     // collection that began thousands of rows before the viewport.
-    assert.ok(fullCaptures.length > CTYPES_FIXTURE_ROWS);
+    assert.ok(fullCaptures.count > CTYPES_FIXTURE_ROWS);
     expectRawCaptureBudget(fullCaptures, 220000, CTYPES_FIXTURE_COMMENT_ROWS);
     expectRawCaptureBudget(viewportCaptures, 1650, 73);
     expectRawCaptureBudget(tileCaptures, 140, 6);
@@ -307,7 +292,7 @@ def __len__(self):
     lines.push("}");
     await setUp(lines.join("\r\n"));
 
-    expectRawCaptureBudget(await rawCaptures(3000, 3006), 64, 6);
+    expectRawCaptureBudget(await captureBudget(3000, 3006), 64, 6);
   });
 
   it("keeps escapes local inside a large triple-quoted string", async () => {
@@ -316,13 +301,13 @@ def __len__(self):
     lines.push('"""');
     await setUp(lines.join("\r\n"));
 
-    assert.ok(scopesAt(3000, "\\n").includes("constant.character.escape.python"));
-    const captures = (await rawCaptures(3000, 3006)).filter(
+    assert.ok((await scopesAt(3000, "\\n")).includes("constant.character.escape.python"));
+    const captures = (await inspect("captureRows", { startRow: 3000, endRow: 3006 })).filter(
       ({ name }) => name === "constant.character.escape.python",
     );
     assert.equal(captures.length, 6);
     assert.equal(
-      captures.every(({ node }) => node.startPosition.row >= 3000 && node.startPosition.row < 3006),
+      captures.every(({ row }) => row >= 3000 && row < 3006),
       true,
     );
   });

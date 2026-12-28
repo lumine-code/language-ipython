@@ -68,24 +68,26 @@ describe("language-ipython package", () => {
       editor.setText(
         "# %% TODO https://example.com/title\nvalue = 1\n# %% ordinary title\nother = 2\n",
       );
-      const mode = editor.getBuffer().getLanguageMode();
-      await mode.ready;
-      await mode.atGrammarSettlement();
-      const annotations = () =>
-        mode
-          .getAllInjectionLayers()
-          .filter((layer) => ["text.hyperlink", "text.todo"].includes(layer.grammar.scopeName));
-      assert.equal(annotations().length, 2);
+      const annotations = async () => {
+        await editor.whenGrammarSettled();
+        const layers = await editor.analyzeSyntax(
+          require.resolve("../helpers/content-edit-inspection"),
+          "layers",
+        );
+        return layers
+          .map((layer) => layer.scopeName)
+          .filter((scope) => scope === "text.hyperlink" || scope === "text.todo")
+          .sort();
+      };
+      assert.deepEqual(await annotations(), ["text.hyperlink", "text.todo"]);
       for (const name of ["language-hyperlink", "language-todo"]) {
         await lumine.packages.deactivatePackage(name);
       }
-      await mode.atGrammarSettlement();
-      assert.equal(annotations().length, 0);
+      assert.deepEqual(await annotations(), []);
       for (const name of ["language-hyperlink", "language-todo"]) {
         await lumine.packages.activatePackage(packagePath(name));
       }
-      await mode.atGrammarSettlement();
-      assert.equal(annotations().length, 2);
+      assert.deepEqual(await annotations(), ["text.hyperlink", "text.todo"]);
     } finally {
       editor.destroy();
     }
