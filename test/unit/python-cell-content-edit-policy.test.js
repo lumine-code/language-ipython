@@ -84,4 +84,62 @@ describe("Python cell assignment edits", () => {
     assert.equal(cell.canStartWordOnNewLine, words.canStartWordOnNewLine);
     assert.equal(cell.canAppendToWordLine, words.canAppendToWordLine);
   });
+
+  it("allows comment words without authorizing a cell header or a magic", () => {
+    const check = (before, newText, after = "", oldText = "") =>
+      cell({ before, oldText, newText, after });
+    for (const before of ["  # ", "    # row", "    field=x.y, next=f(x)) # text"]) {
+      for (const word of ["Łódź", "  ", "wielkość 2", "σ"])
+        assert.ok(check(before, word, " later", "middle"));
+      for (const marker of ["%", "#", "!", "?", "{}", "'", '"', "\\", "\n"]) {
+        assert.equal(check(before, marker), false);
+        assert.equal(check(before, "x", marker), false);
+        assert.equal(check(before, "", "z", marker), false);
+      }
+    }
+    for (const before of ["# %% ", "#%%$", "  # x?#", "  field = 'x' # text", "%time # "])
+      assert.equal(check(before, "x"), false, before);
+  });
+
+  it("allows name edits before a plain comment only in an ordinary Python assignment", () => {
+    const change = {
+      before: "    skala",
+      oldText: "",
+      newText: "ł",
+      after: " = abs(x * 2)  # współczynnik osi Δ, 10.1",
+    };
+    for (const added of ["a", "ρ", "t", "e\u0301", "𐐀", "样本_2"]) {
+      assert.equal(cell({ ...change, newText: added }), true, added);
+      assert.equal(cell({ ...change, oldText: added, newText: "" }), true, added);
+      assert.equal(cell({ ...change, oldText: added, newText: "x" }), true, added);
+      assert.equal(words({ ...change, newText: added }), false, added);
+    }
+    assert.ok(cell({ ...change, after: "la" + change.after }));
+    assert.ok(cell({ ...change, before: "    ", oldText: "scale" }));
+    assert.ok(cell({ ...change, after: "=x.y, data=y.z * a.b) # closing argument" }));
+    assert.ok(cell({ ...change, before: "  return f(data=wo", after: "rd) # value" }));
+    for (const after of [
+      " = 1  # %time",
+      " = !ls  # note",
+      " = %time x  # note",
+      " = x?  # note",
+      " = f'value'  # note",
+      " = (1  # note",
+      " = call(x]  # note",
+      " = x:  # suite",
+      " = 1  # note\n# %% Next",
+      " = 1  # 'quote'",
+      " = 1  # \\",
+      " = 1  # {{",
+      " = 1  # }}",
+      " # note",
+    ])
+      assert.equal(cell({ ...change, after }), false, after);
+    for (const before of ["", "    ", "    # ", "    !", "    (", "    f'", "    x = "])
+      assert.equal(cell({ ...change, before }), false, before);
+    for (const text of ["%", "#", "!", "?", "{}", "()", ".", "x y", "\n", "\ud800"]) {
+      assert.equal(cell({ ...change, oldText: text }), false, text);
+      assert.equal(cell({ ...change, newText: text }), false, text);
+    }
+  });
 });

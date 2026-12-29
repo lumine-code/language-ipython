@@ -90,6 +90,80 @@ describe("IPython cell bodies", () => {
     assert.equal(editor.getText(), body);
   });
 
+  for (const newline of ["\n", "\r\n"])
+    it(
+      "preserves Python and shell ownership when typing before a comment " +
+        JSON.stringify(newline),
+      async () => {
+        const source = [
+          "# %% Code",
+          "def f(x):",
+          "    scale = abs(x * 2)  # współczynnik osi Δ, 10.1",
+          "    return x",
+          'description = f"""',
+          "    scale = abs(x * 2)  # contents",
+          "# %% Still text",
+          '"""',
+          "invalid =",
+          "    scale = abs(x * 2)  # after an error",
+          "# %% Shell",
+          "%%bash",
+          "echo hello",
+          "# %% After",
+          "result = f(",
+          "    scale=x.y, data=y.z * a.b)  # closing argument",
+          "def compute():",
+          "    return f(scale=x.y)  # argument",
+          "    # plain comment",
+          "",
+        ].join(newline);
+        await setUp(source);
+        const expected = await inspect("ownership");
+        assert.ok(expected.layers.some(([scope]) => scope === "source.shell"));
+        assert.deepEqual(expected.markers, ["# %% Code", "# %% Shell", "# %% After"]);
+        const policy = require("../../lib/python-cell-content-edit-policy");
+        for (const [row, column] of [
+          [2, 9],
+          [5, 9],
+          [9, 9],
+          [15, 9],
+          [17, 18],
+          [17, 29],
+          [18, 8],
+        ]) {
+          const line = editor.lineTextForBufferRow(row);
+          const change = {
+            before: line.slice(0, column),
+            oldText: "",
+            newText: "ł_𐐀",
+            after: line.slice(column),
+          };
+          assert.ok(policy(change));
+          editor.setCursorBufferPosition([row, column]);
+          await editor.insertText(change.newText, { autoDecreaseIndent: true });
+          const edited = editor.getText();
+          assert.equal(
+            editor.lineTextForBufferRow(row),
+            change.before + change.newText + change.after,
+          );
+          const current = await inspect("ownership");
+          assert.deepEqual(current, expected);
+          assert.ok((await scopesAt(12, 3)).includes("source.shell"));
+          const reference = await lumine.workspace.open();
+          try {
+            reference.setText(edited);
+            lumine.grammars.assignLanguageMode(reference.getBuffer(), "source.python.ipy");
+            assert.deepEqual(await reference.analyzeSyntax(inspection, "ownership"), current);
+          } finally {
+            reference.destroy();
+          }
+          editor.undo();
+          assert.equal(editor.getText(), source);
+          assert.deepEqual(await inspect("ownership"), expected);
+        }
+      },
+    );
+
   it("keeps nested marker text inside template-string interpolation", async () => {
     const source = (prefix) =>
       `value = ${prefix}"""{f"""\n# %% [raw] Inside\n"""}\n"""\n# %% Actual\nx=1\n`;
