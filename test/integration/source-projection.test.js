@@ -391,6 +391,44 @@ describe("IPython source projection service", () => {
     );
   });
 
+  it("resolves successive token endpoints on one line without rescanning the buffer", async (t) => {
+    const text = "value = !x\r\n" + "result = '🎵' + value\r\n";
+    const projection = await open(text);
+    const buffer = editor.getBuffer();
+    const lookup = t.mock.method(buffer, "characterIndexForPosition");
+    const reverse = t.mock.method(buffer, "positionForCharacterIndex");
+    for (let column = 0; column < 21; column++) {
+      const span = new Range([1, column], [1, column + 1]);
+      const mapped = projection.fromServerRange(span);
+      assert.deepEqual(mapped, span);
+      assert.equal(projection.ownsRange(mapped), true);
+    }
+    assert.equal(lookup.mock.callCount(), 1);
+    assert.equal(reverse.mock.callCount(), 0);
+    assert.equal(projection.fromServerPosition([1, 22]), null);
+    assert.equal(
+      projection.isPythonRange([
+        [1, 21],
+        [1, 22],
+      ]),
+      false,
+    );
+    assert.equal(projection.fromServerPosition([0, 9]), null);
+    assert.deepEqual(projection.fromServerPosition([0, 16]), new Point(0, 10));
+    assert.deepEqual(projection.fromServerPosition([2, 0]), new Point(2, 0));
+    assert.deepEqual(projection.fromServerPosition([1, 21]), new Point(1, 21));
+
+    editor.setText("changed\nresult\n");
+    assert.equal(projection.fromServerPosition([1, 0]), null);
+    assert.equal(
+      projection.ownsRange([
+        [1, 0],
+        [1, 2],
+      ]),
+      false,
+    );
+  });
+
   it("maps only ordinary edits atomically and protects compact marker spellings", async () => {
     const projection = await open("#%%$$# Legacy\nvalue = !x\nother = 2\n");
     const ordinary = { oldRange: new Range([2, 8], [2, 9]), newText: "3" };
