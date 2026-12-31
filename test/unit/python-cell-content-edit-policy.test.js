@@ -6,6 +6,58 @@ const words = require("../../lib/python-content-edit-policy");
 describe("Python cell assignment edits", () => {
   const edit = { before: "    ", oldText: "scale", newText: "w", after: " = abs(x * 2)" };
 
+  it("only certifies a joined assignment inside a Python cell", () => {
+    const join = {
+      scopeName: "source.python",
+      before: "    measur",
+      newText: "e",
+      after: "d = value(data.x - x.y, 3)",
+    };
+    const check = (overrides) => cell.canJoinWordLine({ ...join, ...overrides });
+    assert.ok(check({}));
+    assert.ok(check({ before: "\tΔ", newText: "ł", after: "_2 = items[1]" }));
+    assert.ok(check({ before: "    𐐀", newText: "o\u0301", after: "=0" }));
+    assert.ok(check({ after: " = [x[0] / factor for x in items]" }));
+    assert.ok(check({ after: " = (x, y)" }));
+    assert.equal(cell({ ...edit, after: " = (x, y)" }), false);
+    assert.equal(words.canJoinWordLine, undefined);
+    for (const before of [
+      "",
+      "    ",
+      "    %run",
+      "    # name",
+      "    call(name",
+      "    name ",
+      "    x\\",
+    ])
+      assert.equal(check({ before }), false, before);
+    for (const newText of ["", "!", "?", "x\r\ny", "# %%", "'a'", "variable = "])
+      assert.equal(check({ newText }), false, newText);
+    for (const after of [
+      " = 2 # %%",
+      " : value",
+      " = 'text'",
+      " = 2\\",
+      " = (1",
+      " = 1)",
+      " = !cmd",
+      " == 2",
+      " ?arg",
+      " = f(a]",
+      " = x\nnext",
+      " = b; y = 2",
+      " = [x)",
+      " = [x",
+    ])
+      assert.equal(check({ after }), false, after);
+    for (const word of ["case", "elif", "else", "except", "finally"])
+      assert.equal(
+        check({ before: "    " + word.slice(0, -1), newText: word.at(-1), after: " = 1" }),
+        false,
+      );
+    assert.equal(check({ scopeName: "source.shell" }), false);
+  });
+
   it("allows whole names before ordinary assignments only in Python cells", () => {
     for (const name of ["w", "_x", "wielkość", "Δx", "𐐀", "e\u0301", "样本_2", "f", "r", "match"])
       for (const [before, after] of [

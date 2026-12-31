@@ -16,6 +16,41 @@ describe("IPython newline indentation", () => {
 
   afterEach(() => editor?.destroy());
 
+  for (const [eol, reversed] of [
+    ["\n", true],
+    ["\r\n", false],
+  ]) {
+    it(`keeps an assignment and the next cell intact after a multiline replacement (${JSON.stringify(eol)})`, async () => {
+      const start = ["# %%", "def measure(items, factor=2):"];
+      const end = ["    return ilość", "", "# %%", "print(measure([[1], [2]]))"];
+      const lines = [
+        "    ilość = 1",
+        ...Array.from({ length: 40 }, (_, i) => `    value_${i} = ${i}`),
+        "    wartość = [x[0] / factor for x in items]",
+      ];
+      const original = [...start, ...lines, ...end].join(eol);
+      editor.setText(original);
+      await editor.whenGrammarSettled();
+      editor.getBuffer().clearUndoStack();
+      const selection = [
+        [2, 7],
+        [1 + lines.length, 10],
+      ];
+      editor.setSelectedBufferRange(selection, { reversed });
+      await editor.insertText("ś");
+      const expected = [...start, "    ilość = [x[0] / factor for x in items]", ...end].join(eol);
+      assert.equal(editor.getText(), expected);
+      assert.deepEqual(editor.getCursorBufferPosition().toArray(), [2, 8]);
+      await editor.whenGrammarSettled();
+      editor.undo();
+      assert.equal(editor.getText(), original);
+      assert.deepEqual(editor.getSelectedBufferRange().serialize(), selection);
+      assert.equal(editor.getLastSelection().isReversed(), reversed);
+      editor.redo();
+      assert.equal(editor.getText(), expected);
+    });
+  }
+
   for (const prefix of ["", "# %%\n", "if True:\n    "]) {
     it(`keeps the cursor at its inherited indentation after formatted strings (${JSON.stringify(prefix)})`, async () => {
       const text = prefix + source;
