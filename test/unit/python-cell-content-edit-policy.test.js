@@ -58,6 +58,43 @@ describe("Python cell assignment edits", () => {
     assert.equal(check({ scopeName: "source.shell" }), false);
   });
 
+  it("restricts mappings to complete single-line right sides after a join", () => {
+    const join = { scopeName: "source.python", before: "    inde", newText: "x" };
+    for (const after of [
+      " = {}",
+      " = {name: { } for name in names}",
+      " = {k:{} for k in items}",
+      " = {i: pair(values[i], j) for i in indices}",
+      "_1 = {x: 2, y: 3}  ",
+    ]) {
+      assert.ok(cell.canJoinWordLine({ ...join, after }), after);
+      assert.equal(cell({ ...edit, after }), false, after);
+    }
+    for (const after of [
+      " = {x: 2",
+      " = {x: 2)}",
+      " = {x:[1}",
+      " = {x:{1}",
+      " = {a:1} # %%",
+      " = {a:1}\n",
+      "={a = b}",
+      " = {'x': 2}",
+      " = {x: !echo}",
+      " = {x: %name}",
+      " = {x: f?}",
+      " = {{x}}",
+      " = {a} : {b}",
+      " = {a};z=2",
+      " = {x: y}:",
+      " = {a:\\}",
+    ]) {
+      assert.equal(cell.canJoinWordLine({ ...join, after }), false, after);
+    }
+    const after = " = {value: 1}";
+    assert.equal(cell.canJoinWordLine({ ...join, after, scopeName: "source.shell" }), false);
+    assert.equal(cell.canJoinWordLine({ ...join, after, before: "    cas", newText: "e" }), false);
+  });
+
   it("allows whole names before ordinary assignments only in Python cells", () => {
     for (const name of ["w", "_x", "wielkość", "Δx", "𐐀", "e\u0301", "样本_2", "f", "r", "match"])
       for (const [before, after] of [

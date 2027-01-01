@@ -18,6 +18,99 @@ describe("Stable injection content edits", () => {
   };
   afterEach(() => editor?.destroy());
 
+  for (const [ending, eol, reversed] of [
+    ["LF", "\n", false],
+    ["CRLF", "\r\n", true],
+  ]) {
+    it("keeps the Python owner of a name joined to a dictionary with " + ending, async (t) => {
+      for (const name of ["language-ipython", "language-python", "language-shellscript"])
+        await lumine.packages.activatePackage(packagePath(name));
+      const source = [
+        "# %% First",
+        "def collect(items):",
+        "    index0 = 0",
+        "    discarded = 5",
+        "    dst = {item: {} for item in items}",
+        "    return items",
+        "",
+        "# %% Next",
+        "%%bash",
+        "echo hello",
+        "",
+      ].join(eol);
+      editor = await lumine.workspace.open();
+      editor.update({ autoIndent: true, tabLength: 4, softTabs: true });
+      editor.setText(source);
+      lumine.grammars.assignLanguageMode(editor.getBuffer(), "source.python.ipy");
+      await editor.whenGrammarSettled();
+      const mode = editor.getBuffer().getLanguageMode();
+      const selection = [
+        [2, 9],
+        [4, 7],
+      ];
+      const resolution = async () => {
+        await editor.whenGrammarSettled();
+        const layers = await editor.analyzeSyntax(
+          require.resolve("../helpers/content-edit-inspection"),
+          "layers",
+        );
+        return layers
+          .filter((l) => l.scopeName === "source.python" || l.scopeName === "source.shell")
+          .map((l) => [l.scopeName, l.ranges]);
+      };
+      const initial = await resolution();
+      editor.getBuffer().clearUndoStack();
+      assert.ok(initial.some(([scope]) => scope === "source.shell"));
+      editor.setSelectedBufferRange(selection, { reversed });
+      const asyncSyntax = mode.asynchronousSyntax && typeof mode.mayIndentEditedText === "function";
+      if (process.env.LUMINE_SYNTAX_EXECUTION === "worker")
+        assert.ok(asyncSyntax, "expected syntax worker");
+      const prepare = asyncSyntax && t.mock.method(editor, "createIndentationDraft");
+      const full = asyncSyntax && t.mock.method(mode, "mayIndentEditedText", () => true);
+      try {
+        await editor.insertText("Δx");
+      } finally {
+        if (full) full.mock.restore();
+      }
+      if (prepare)
+        assert.ok(
+          prepare.mock.callCount() > 0,
+          "the reference edit must use the indentation draft",
+        );
+      const result = await resolution();
+      const expected = editor.getText();
+      assert.equal(editor.lineTextForBufferRow(2), "    indexΔx = {item: {} for item in items}");
+      editor.undo();
+      assert.equal(editor.getText(), source);
+      await editor.whenGrammarSettled();
+      assert.deepEqual(editor.getSelectedBufferRange().serialize(), selection);
+      assert.equal(editor.getLastSelection().isReversed(), reversed);
+      if (prepare) {
+        prepare.mock.resetCalls();
+        assert.equal(mode.mayIndentEditedText(editor.getSelectedBufferRange(), "Δ"), false);
+      }
+      for (const letter of ["Δ", "x"]) {
+        const change = editor.insertText(letter);
+        if (asyncSyntax && letter === "Δ") {
+          assert.equal(
+            typeof change?.then,
+            "undefined",
+            "the joined row needed an unnecessary indentation draft",
+          );
+          assert.equal(prepare.mock.callCount(), 0);
+        }
+        await change;
+      }
+      assert.equal(editor.getText(), expected);
+      assert.deepEqual(await resolution(), result);
+      editor.undo();
+      editor.undo();
+      assert.equal(editor.getText(), source);
+      assert.equal(editor.getLastSelection().isReversed(), reversed);
+      assert.deepEqual(await resolution(), initial);
+    });
+  }
+
   for (const [ending, newline] of [
     ["LF", "\n"],
     ["CRLF", "\r\n"],
